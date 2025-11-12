@@ -8,6 +8,7 @@ import Dashboard from "./pages/Dashboard";
 import CareerPlanner from "./pages/CareerPlanner";
 import AIChat from "./pages/AIChat";
 import ResumeBuilder from "./pages/ResumeBuilder";
+import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -20,6 +21,7 @@ const App = () => (
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Index />} />
+          <Route path="/auth" element={<Auth />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/planner" element={<CareerPlanner />} />
           <Route path="/chat" element={<AIChat />} />
