@@ -1,77 +1,19 @@
-import { useState, useEffect, useRef } from "react";
+import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { MapPin, Send, Sparkles, Lightbulb, Target, TrendingUp, LogOut } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
-import { useToast } from "@/hooks/use-toast";
+import { MapPin, Send, Sparkles, Lightbulb, Target, TrendingUp } from "lucide-react";
+import { Link } from "react-router-dom";
 
 const AIChat = () => {
-  const [messages, setMessages] = useState<any[]>([]);
-  const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [user, setUser] = useState<any>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const navigate = useNavigate();
-  const { toast } = useToast();
-
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!session) {
-        navigate("/auth");
-      } else {
-        setUser(session.user);
-        loadChatHistory(session.user.id);
-      }
-    });
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (!session) {
-        navigate("/auth");
-      } else {
-        setUser(session.user);
-      }
-    });
-
-    return () => subscription.unsubscribe();
-  }, [navigate]);
-
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
-
-  const loadChatHistory = async (userId: string) => {
-    const { data, error } = await supabase
-      .from('chat_messages')
-      .select('*')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: true })
-      .limit(50);
-
-    if (error) {
-      console.error('Error loading chat history:', error);
-      setMessages([{
-        role: "assistant",
-        content: "Hi! I'm your AI Career Advisor. I can help you with career planning, skill development, resume tips, and more. What would you like to know today?"
-      }]);
-    } else if (data && data.length > 0) {
-      setMessages(data);
-    } else {
-      const welcomeMessage = {
-        role: "assistant",
-        content: "Hi! I'm your AI Career Advisor. I can help you with career planning, skill development, resume tips, and more. What would you like to know today?"
-      };
-      setMessages([welcomeMessage]);
-      
-      await supabase.from('chat_messages').insert({
-        user_id: userId,
-        role: "assistant",
-        content: welcomeMessage.content,
-      });
+  const [messages, setMessages] = useState([
+    {
+      role: "assistant",
+      content: "Hi Alex! I'm your AI Career Advisor. I can help you with career planning, skill development, resume tips, and more. What would you like to know today?"
     }
-  };
+  ]);
+  const [input, setInput] = useState("");
 
   const suggestions = [
     { icon: Target, text: "What skills do I need for Product Management?", color: "text-primary" },
@@ -80,59 +22,19 @@ const AIChat = () => {
     { icon: Sparkles, text: "Help me stand out in tech interviews", color: "text-primary" }
   ];
 
-  const handleSend = async () => {
-    if (!input.trim() || !user || loading) return;
+  const handleSend = () => {
+    if (!input.trim()) return;
     
-    const userMessage = { role: "user", content: input };
-    setMessages(prev => [...prev, userMessage]);
+    setMessages([...messages, { role: "user", content: input }]);
     setInput("");
-    setLoading(true);
-
-    try {
-      await supabase.from('chat_messages').insert({
-        user_id: user.id,
-        role: "user",
-        content: userMessage.content,
-      });
-
-      const { data, error } = await supabase.functions.invoke('chat-advisor', {
-        body: { 
-          messages: [...messages, userMessage].map(m => ({ 
-            role: m.role, 
-            content: m.content 
-          }))
-        },
-      });
-
-      if (error) throw error;
-
-      const assistantMessage = {
+    
+    // Simulate AI response
+    setTimeout(() => {
+      setMessages(prev => [...prev, {
         role: "assistant",
-        content: data.choices[0].message.content,
-      };
-
-      setMessages(prev => [...prev, assistantMessage]);
-
-      await supabase.from('chat_messages').insert({
-        user_id: user.id,
-        role: "assistant",
-        content: assistantMessage.content,
-      });
-    } catch (error: any) {
-      console.error('Error calling AI:', error);
-      toast({
-        title: "Error",
-        description: "Failed to get response from AI advisor",
-        variant: "destructive",
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSignOut = async () => {
-    await supabase.auth.signOut();
-    navigate("/auth");
+        content: "Great question! Based on your current coursework and career goals, I'd recommend focusing on these key areas. Let me break this down for you..."
+      }]);
+    }, 1000);
   };
 
   return (
@@ -145,7 +47,7 @@ const AIChat = () => {
             <h1 className="text-2xl font-bold text-foreground">Veridian Path</h1>
           </div>
           <nav className="flex items-center gap-4">
-            <Link to="/dashboard">
+            <Link to="/">
               <Button variant="ghost">Dashboard</Button>
             </Link>
             <Link to="/planner">
@@ -157,9 +59,6 @@ const AIChat = () => {
             <Link to="/resume">
               <Button variant="ghost">Resume Builder</Button>
             </Link>
-            <Button variant="ghost" size="icon" onClick={handleSignOut}>
-              <LogOut className="w-4 h-4" />
-            </Button>
           </nav>
         </div>
       </header>
@@ -186,18 +85,10 @@ const AIChat = () => {
                         ? 'bg-primary text-primary-foreground' 
                         : 'bg-accent text-accent-foreground'
                     }`}>
-                      <p className="text-sm whitespace-pre-wrap">{message.content}</p>
+                      <p className="text-sm">{message.content}</p>
                     </div>
                   </div>
                 ))}
-                {loading && (
-                  <div className="flex justify-start">
-                    <div className="max-w-[80%] rounded-lg p-4 bg-accent text-accent-foreground">
-                      <p className="text-sm">Thinking...</p>
-                    </div>
-                  </div>
-                )}
-                <div ref={messagesEndRef} />
               </div>
 
               {/* Input */}
@@ -206,12 +97,11 @@ const AIChat = () => {
                   <Input
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
-                    onKeyPress={(e) => e.key === 'Enter' && !loading && handleSend()}
+                    onKeyPress={(e) => e.key === 'Enter' && handleSend()}
                     placeholder="Ask me anything about your career..."
                     className="flex-1"
-                    disabled={loading}
                   />
-                  <Button onClick={handleSend} disabled={loading}>
+                  <Button onClick={handleSend}>
                     <Send className="w-4 h-4" />
                   </Button>
                 </div>
