@@ -14,7 +14,126 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      career_plans: {
+        Row: {
+          company_type: string | null
+          created_at: string | null
+          id: string
+          skills: string[] | null
+          target_role: string
+          timeline: string | null
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          company_type?: string | null
+          created_at?: string | null
+          id?: string
+          skills?: string[] | null
+          target_role: string
+          timeline?: string | null
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          company_type?: string | null
+          created_at?: string | null
+          id?: string
+          skills?: string[] | null
+          target_role?: string
+          timeline?: string | null
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      chat_messages: {
+        Row: {
+          content: string
+          created_at: string | null
+          id: string
+          role: string
+          user_id: string
+        }
+        Insert: {
+          content: string
+          created_at?: string | null
+          id?: string
+          role: string
+          user_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string | null
+          id?: string
+          role?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          created_at: string | null
+          email: string | null
+          full_name: string | null
+          graduation_year: number | null
+          id: string
+          major: string | null
+          university: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          email?: string | null
+          full_name?: string | null
+          graduation_year?: number | null
+          id: string
+          major?: string | null
+          university?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          email?: string | null
+          full_name?: string | null
+          graduation_year?: number | null
+          id?: string
+          major?: string | null
+          university?: string | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      resume_items: {
+        Row: {
+          course: string
+          created_at: string | null
+          id: string
+          optimized_description: string
+          original_description: string
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          course: string
+          created_at?: string | null
+          id?: string
+          optimized_description: string
+          original_description: string
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          course?: string
+          created_at?: string | null
+          id?: string
+          optimized_description?: string
+          original_description?: string
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
