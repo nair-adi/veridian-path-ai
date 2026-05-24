@@ -181,8 +181,8 @@ export function generateMockCourseMap(input: CourseInput): CourseMap {
       role: spec.role,
       signal: sig,
       why,
-      mini_projects: spec.projectTemplates.map((t) => t.replaceAll("{course}", input.course_name)),
-      resume_bullets: spec.bulletTemplates.map((t) => t.replaceAll("{course}", input.course_name)),
+      mini_projects: spec.projectTemplates.map((t) => t.split("{course}").join(input.course_name)),
+      resume_bullets: spec.bulletTemplates.map((t) => t.split("{course}").join(input.course_name)),
     };
   });
 
