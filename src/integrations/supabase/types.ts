@@ -71,6 +71,101 @@ export type Database = {
         }
         Relationships: []
       }
+      course_inputs: {
+        Row: {
+          career_interests: string[] | null
+          course_code: string | null
+          course_description: string | null
+          course_name: string
+          created_at: string
+          id: string
+          program: string | null
+          syllabus: string | null
+          university: string | null
+          updated_at: string
+          user_id: string
+          year_of_study: number | null
+        }
+        Insert: {
+          career_interests?: string[] | null
+          course_code?: string | null
+          course_description?: string | null
+          course_name: string
+          created_at?: string
+          id?: string
+          program?: string | null
+          syllabus?: string | null
+          university?: string | null
+          updated_at?: string
+          user_id: string
+          year_of_study?: number | null
+        }
+        Update: {
+          career_interests?: string[] | null
+          course_code?: string | null
+          course_description?: string | null
+          course_name?: string
+          created_at?: string
+          id?: string
+          program?: string | null
+          syllabus?: string | null
+          university?: string | null
+          updated_at?: string
+          user_id?: string
+          year_of_study?: number | null
+        }
+        Relationships: []
+      }
+      course_maps: {
+        Row: {
+          course_input_id: string | null
+          created_at: string
+          generator_version: string
+          id: string
+          missing_skills: string[] | null
+          next_steps: string[] | null
+          roles: Json
+          skills: string[] | null
+          summary: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          course_input_id?: string | null
+          created_at?: string
+          generator_version?: string
+          id?: string
+          missing_skills?: string[] | null
+          next_steps?: string[] | null
+          roles?: Json
+          skills?: string[] | null
+          summary?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          course_input_id?: string | null
+          created_at?: string
+          generator_version?: string
+          id?: string
+          missing_skills?: string[] | null
+          next_steps?: string[] | null
+          roles?: Json
+          skills?: string[] | null
+          summary?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "course_maps_course_input_id_fkey"
+            columns: ["course_input_id"]
+            isOneToOne: false
+            referencedRelation: "course_inputs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string | null
@@ -103,6 +198,47 @@ export type Database = {
           updated_at?: string | null
         }
         Relationships: []
+      }
+      project_feedback: {
+        Row: {
+          course_map_id: string
+          created_at: string
+          feedback: string
+          id: string
+          project_title: string
+          role: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          course_map_id: string
+          created_at?: string
+          feedback: string
+          id?: string
+          project_title: string
+          role: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          course_map_id?: string
+          created_at?: string
+          feedback?: string
+          id?: string
+          project_title?: string
+          role?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_feedback_course_map_id_fkey"
+            columns: ["course_map_id"]
+            isOneToOne: false
+            referencedRelation: "course_maps"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       resume_items: {
         Row: {

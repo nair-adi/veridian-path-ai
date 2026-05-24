@@ -8,6 +8,7 @@ import Dashboard from "./pages/Dashboard";
 import CareerPlanner from "./pages/CareerPlanner";
 import AIChat from "./pages/AIChat";
 import ResumeBuilder from "./pages/ResumeBuilder";
+import CourseMapper from "./pages/CourseMapper";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -24,6 +25,7 @@ const App = () => (
           <Route path="/planner" element={<CareerPlanner />} />
           <Route path="/chat" element={<AIChat />} />
           <Route path="/resume" element={<ResumeBuilder />} />
+          <Route path="/course-mapper" element={<CourseMapper />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
