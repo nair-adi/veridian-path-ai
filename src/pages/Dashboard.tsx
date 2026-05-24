@@ -26,6 +26,9 @@ const Dashboard = () => {
             <Link to="/resume">
               <Button variant="ghost">Resume Builder</Button>
             </Link>
+            <Link to="/course-mapper">
+              <Button variant="ghost">Course Mapper</Button>
+            </Link>
           </nav>
         </div>
       </header>
@@ -142,6 +145,24 @@ const Dashboard = () => {
             </div>
             <Link to="/resume">
               <Button variant="outline" className="w-full">Build Resume</Button>
+            </Link>
+          </Card>
+
+          {/* Course Mapper */}
+          <Card className="p-6 shadow-[var(--shadow-card)] transition-[var(--transition-smooth)] hover:shadow-[var(--shadow-elevated)]">
+            <div className="flex items-start gap-4 mb-4">
+              <div className="p-3 rounded-lg bg-primary/10">
+                <GraduationCap className="w-6 h-6 text-primary" />
+              </div>
+              <div>
+                <h3 className="text-xl font-semibold text-foreground mb-2">Course Mapper</h3>
+                <p className="text-muted-foreground mb-4">
+                  Turn any single course + syllabus into a career map with roles, projects, and resume bullets
+                </p>
+              </div>
+            </div>
+            <Link to="/course-mapper">
+              <Button variant="outline" className="w-full">Map a Course</Button>
             </Link>
           </Card>
 
