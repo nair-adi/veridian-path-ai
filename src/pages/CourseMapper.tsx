@@ -22,14 +22,12 @@ const CourseMapper = () => {
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       const uid = data.session?.user?.id ?? null;
-      if (!uid) {
-        navigate("/auth");
-        return;
+      if (uid) {
+        setUserId(uid);
+        refresh(uid);
       }
-      setUserId(uid);
-      refresh(uid);
     });
-  }, [navigate]);
+  }, []);
 
   const refresh = async (uid: string) => {
     try {
