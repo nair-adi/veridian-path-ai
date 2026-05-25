@@ -26,10 +26,11 @@ export const ProjectFeedbackButtons = ({ userId, courseMapId, role, projectTitle
         toast({ title: "Feedback saved" });
       } else {
         setSelected(feedback);
-        toast({ title: "Feedback saved locally for demo." });
+        toast({ title: "Feedback saved locally (no Supabase map id)." });
       }
     } catch (e: any) {
-      toast({ title: "Could not save feedback", description: e.message, variant: "destructive" });
+      setSelected(feedback);
+      toast({ title: "Could not save feedback to Supabase", description: e.message, variant: "destructive" });
     } finally {
       setBusy(false);
     }

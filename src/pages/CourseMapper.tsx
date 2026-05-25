@@ -6,8 +6,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { CourseInputForm } from "@/components/course-mapper/CourseInputForm";
 import { CourseMapResult } from "@/components/course-mapper/CourseMapResult";
 import { RecentMapsList } from "@/components/course-mapper/RecentMapsList";
+import { SupabaseStatus, type SaveStatus } from "@/components/course-mapper/SupabaseStatus";
 import { generateMockCourseMap } from "@/lib/courseMapper/mockGenerator";
 import { saveCourseInput, saveCourseMap, loadRecentMaps } from "@/lib/courseMapper/storage";
+import { getDemoUserId } from "@/lib/courseMapper/demoSession";
 import type { CourseInput, CourseMap, MappedRole } from "@/lib/courseMapper/types";
 import { toast } from "@/hooks/use-toast";
 
@@ -39,29 +41,32 @@ const saveDemoRecent = (rows: DemoRow[]) => {
 };
 
 const CourseMapper = () => {
-  const [userId, setUserId] = useState<string | null>(null);
+  const [authedUserId, setAuthedUserId] = useState<string | null>(null);
+  const [effectiveUserId, setEffectiveUserId] = useState<string>(() => getDemoUserId());
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<CourseMap | null>(null);
   const [resultId, setResultId] = useState<string | null>(null);
   const [recent, setRecent] = useState<any[]>([]);
+  const [connected, setConnected] = useState<boolean>(true);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       const uid = data.session?.user?.id ?? null;
-      setUserId(uid);
-      refresh(uid);
+      setAuthedUserId(uid);
+      const eff = uid ?? getDemoUserId();
+      setEffectiveUserId(eff);
+      refresh(eff);
     });
   }, []);
 
-  const refresh = async (uid: string | null) => {
-    if (!uid) {
-      setRecent(loadDemoRecent());
-      return;
-    }
+  const refresh = async (uid: string) => {
     try {
       const rows = await loadRecentMaps(uid);
       setRecent(rows);
+      setConnected(true);
     } catch {
+      setConnected(false);
       setRecent(loadDemoRecent());
     }
   };
@@ -70,22 +75,29 @@ const CourseMapper = () => {
     setLoading(true);
     try {
       const map = generateMockCourseMap(input);
+      setResult(map);
 
-      if (userId) {
-        try {
-          const inputRow = await saveCourseInput(userId, input);
-          const mapRow = await saveCourseMap(userId, inputRow.id, map);
-          setResult(map);
-          setResultId(mapRow.id);
-          await refresh(userId);
-          toast({ title: "Course map generated" });
-          return;
-        } catch (e: any) {
-          toast({ title: "Saved locally", description: e.message });
-        }
+      // Always try Supabase first (using demo user_id when not authed)
+      try {
+        const inputRow = await saveCourseInput(effectiveUserId, input);
+        const mapRow = await saveCourseMap(effectiveUserId, inputRow.id, map);
+        setResultId(mapRow.id);
+        setConnected(true);
+        setSaveStatus("ok");
+        await refresh(effectiveUserId);
+        toast({ title: "Course map generated", description: "Saved to Supabase." });
+        return;
+      } catch (e: any) {
+        setSaveStatus("error");
+        setConnected(false);
+        toast({
+          title: "Supabase save failed — using demo mode",
+          description: e?.message ?? "Unknown error",
+          variant: "destructive",
+        });
       }
 
-      // Demo mode
+      // Demo fallback
       const demoRow: DemoRow = {
         id: `demo-${Date.now()}`,
         summary: map.summary,
@@ -98,9 +110,7 @@ const CourseMapper = () => {
       const next = [demoRow, ...loadDemoRecent()];
       saveDemoRecent(next);
       setRecent(next);
-      setResult(map);
       setResultId(null);
-      toast({ title: "Generated in demo mode", description: "Sign-in/save will be added later." });
     } catch (e: any) {
       toast({ title: "Failed to generate map", description: e.message, variant: "destructive" });
     } finally {
@@ -140,16 +150,19 @@ const CourseMapper = () => {
       </header>
 
       <main className="container mx-auto px-4 py-8">
-        <div className="mb-6">
-          <h2 className="text-3xl font-bold text-foreground mb-1">Course Mapper</h2>
-          <p className="text-muted-foreground">Map a single course to real-world career roles, projects, and resume bullets.</p>
+        <div className="mb-6 flex flex-col gap-3">
+          <div>
+            <h2 className="text-3xl font-bold text-foreground mb-1">Course Mapper</h2>
+            <p className="text-muted-foreground">Map a single course to real-world career roles, projects, and resume bullets.</p>
+          </div>
+          <SupabaseStatus connected={connected} saveStatus={saveStatus} authed={!!authedUserId} />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
             <CourseInputForm loading={loading} onSubmit={handleSubmit} />
             {result && (
-              <CourseMapResult map={result} userId={userId ?? ""} courseMapId={resultId} />
+              <CourseMapResult map={result} userId={effectiveUserId} courseMapId={resultId} />
             )}
           </div>
           <aside className="space-y-3">
