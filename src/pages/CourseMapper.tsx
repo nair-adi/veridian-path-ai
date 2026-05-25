@@ -167,7 +167,7 @@ const CourseMapper = () => {
             <h2 className="text-3xl font-bold text-foreground mb-1">Course Mapper</h2>
             <p className="text-muted-foreground">Map a single course to real-world career roles, projects, and resume bullets.</p>
           </div>
-          <SupabaseStatus connected={connected} saveStatus={saveStatus} authed={!!authedUserId} />
+          <SupabaseStatus connected={connected} saveStatus={saveStatus} authed={!!authedUserId} lastError={lastError} supabaseUrl={supabaseUrl} />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
