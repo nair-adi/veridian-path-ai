@@ -18,12 +18,16 @@ export const ProjectFeedbackButtons = ({ userId, courseMapId, role, projectTitle
   const [busy, setBusy] = useState(false);
 
   const send = async (feedback: FB) => {
-    if (!courseMapId) return;
     setBusy(true);
     try {
-      await upsertProjectFeedback({ userId, courseMapId, role, projectTitle, feedback });
-      setSelected(feedback);
-      toast({ title: "Feedback saved" });
+      if (userId && courseMapId) {
+        await upsertProjectFeedback({ userId, courseMapId, role, projectTitle, feedback });
+        setSelected(feedback);
+        toast({ title: "Feedback saved" });
+      } else {
+        setSelected(feedback);
+        toast({ title: "Feedback saved locally for demo." });
+      }
     } catch (e: any) {
       toast({ title: "Could not save feedback", description: e.message, variant: "destructive" });
     } finally {
@@ -33,13 +37,13 @@ export const ProjectFeedbackButtons = ({ userId, courseMapId, role, projectTitle
 
   return (
     <div className="flex flex-wrap gap-2 mt-2">
-      <Button size="sm" variant={selected === "interested" ? "default" : "outline"} disabled={busy || !courseMapId} onClick={() => send("interested")}>
+      <Button size="sm" variant={selected === "interested" ? "default" : "outline"} disabled={busy} onClick={() => send("interested")}>
         <ThumbsUp className="w-3 h-3 mr-1" /> Interested
       </Button>
-      <Button size="sm" variant={selected === "not_interested" ? "default" : "outline"} disabled={busy || !courseMapId} onClick={() => send("not_interested")}>
+      <Button size="sm" variant={selected === "not_interested" ? "default" : "outline"} disabled={busy} onClick={() => send("not_interested")}>
         <ThumbsDown className="w-3 h-3 mr-1" /> Not Interested
       </Button>
-      <Button size="sm" variant={selected === "completed" ? "default" : "outline"} disabled={busy || !courseMapId} onClick={() => send("completed")}>
+      <Button size="sm" variant={selected === "completed" ? "default" : "outline"} disabled={busy} onClick={() => send("completed")}>
         <CheckCircle2 className="w-3 h-3 mr-1" /> I Completed This
       </Button>
     </div>

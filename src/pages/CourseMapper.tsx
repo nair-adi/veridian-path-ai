@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { MapPin } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,8 +11,34 @@ import { saveCourseInput, saveCourseMap, loadRecentMaps } from "@/lib/courseMapp
 import type { CourseInput, CourseMap, MappedRole } from "@/lib/courseMapper/types";
 import { toast } from "@/hooks/use-toast";
 
+const DEMO_KEY = "veridian.courseMapper.recent";
+
+type DemoRow = {
+  id: string;
+  summary: string;
+  created_at: string;
+  skills: string[];
+  roles: MappedRole[];
+  missing_skills: string[];
+  next_steps: string[];
+};
+
+const loadDemoRecent = (): DemoRow[] => {
+  try {
+    const raw = localStorage.getItem(DEMO_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+};
+
+const saveDemoRecent = (rows: DemoRow[]) => {
+  try {
+    localStorage.setItem(DEMO_KEY, JSON.stringify(rows.slice(0, 10)));
+  } catch {}
+};
+
 const CourseMapper = () => {
-  const navigate = useNavigate();
   const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<CourseMap | null>(null);
@@ -22,33 +48,59 @@ const CourseMapper = () => {
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       const uid = data.session?.user?.id ?? null;
-      if (uid) {
-        setUserId(uid);
-        refresh(uid);
-      }
+      setUserId(uid);
+      refresh(uid);
     });
   }, []);
 
-  const refresh = async (uid: string) => {
+  const refresh = async (uid: string | null) => {
+    if (!uid) {
+      setRecent(loadDemoRecent());
+      return;
+    }
     try {
       const rows = await loadRecentMaps(uid);
       setRecent(rows);
-    } catch (e: any) {
-      toast({ title: "Could not load recent maps", description: e.message, variant: "destructive" });
+    } catch {
+      setRecent(loadDemoRecent());
     }
   };
 
   const handleSubmit = async (input: CourseInput) => {
-    if (!userId) return;
     setLoading(true);
     try {
       const map = generateMockCourseMap(input);
-      const inputRow = await saveCourseInput(userId, input);
-      const mapRow = await saveCourseMap(userId, inputRow.id, map);
+
+      if (userId) {
+        try {
+          const inputRow = await saveCourseInput(userId, input);
+          const mapRow = await saveCourseMap(userId, inputRow.id, map);
+          setResult(map);
+          setResultId(mapRow.id);
+          await refresh(userId);
+          toast({ title: "Course map generated" });
+          return;
+        } catch (e: any) {
+          toast({ title: "Saved locally", description: e.message });
+        }
+      }
+
+      // Demo mode
+      const demoRow: DemoRow = {
+        id: `demo-${Date.now()}`,
+        summary: map.summary,
+        created_at: new Date().toISOString(),
+        skills: map.skills,
+        roles: map.roles,
+        missing_skills: map.missing_skills,
+        next_steps: map.next_steps,
+      };
+      const next = [demoRow, ...loadDemoRecent()];
+      saveDemoRecent(next);
+      setRecent(next);
       setResult(map);
-      setResultId(mapRow.id);
-      await refresh(userId);
-      toast({ title: "Course map generated" });
+      setResultId(null);
+      toast({ title: "Generated in demo mode", description: "Sign-in/save will be added later." });
     } catch (e: any) {
       toast({ title: "Failed to generate map", description: e.message, variant: "destructive" });
     } finally {
@@ -66,7 +118,7 @@ const CourseMapper = () => {
       missing_skills: row.missing_skills || [],
       next_steps: row.next_steps || [],
     });
-    setResultId(row.id);
+    setResultId(typeof row.id === "string" && row.id.startsWith("demo-") ? null : row.id);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -96,8 +148,8 @@ const CourseMapper = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
             <CourseInputForm loading={loading} onSubmit={handleSubmit} />
-            {result && userId && (
-              <CourseMapResult map={result} userId={userId} courseMapId={resultId} />
+            {result && (
+              <CourseMapResult map={result} userId={userId ?? ""} courseMapId={resultId} />
             )}
           </div>
           <aside className="space-y-3">
