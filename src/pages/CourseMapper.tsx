@@ -49,8 +49,12 @@ const CourseMapper = () => {
   const [recent, setRecent] = useState<any[]>([]);
   const [connected, setConnected] = useState<boolean>(true);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  const [lastError, setLastError] = useState<string | null>(null);
+  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
 
   useEffect(() => {
+    // eslint-disable-next-line no-console
+    console.log("[CourseMapper] mounted. Supabase URL:", supabaseUrl);
     supabase.auth.getSession().then(({ data }) => {
       const uid = data.session?.user?.id ?? null;
       setAuthedUserId(uid);
@@ -65,7 +69,9 @@ const CourseMapper = () => {
       const rows = await loadRecentMaps(uid);
       setRecent(rows);
       setConnected(true);
-    } catch {
+    } catch (e: any) {
+      // eslint-disable-next-line no-console
+      console.error("[CourseMapper] loadRecentMaps failed:", e);
       setConnected(false);
       setRecent(loadDemoRecent());
     }
@@ -75,42 +81,48 @@ const CourseMapper = () => {
     setLoading(true);
     try {
       const map = generateMockCourseMap(input);
+      // Always show the generated map locally, regardless of save outcome
       setResult(map);
 
-      // Always try Supabase first (using demo user_id when not authed)
       try {
         const inputRow = await saveCourseInput(effectiveUserId, input);
         const mapRow = await saveCourseMap(effectiveUserId, inputRow.id, map);
+        // Only treat as success if both inserts returned rows
         setResultId(mapRow.id);
         setConnected(true);
         setSaveStatus("ok");
+        setLastError(null);
         await refresh(effectiveUserId);
-        toast({ title: "Course map generated", description: "Saved to Supabase." });
-        return;
-      } catch (e: any) {
-        setSaveStatus("error");
-        setConnected(false);
         toast({
-          title: "Supabase save failed — using demo mode",
-          description: e?.message ?? "Unknown error",
+          title: "Saved to Supabase",
+          description: `course_inputs ${inputRow.id.slice(0, 8)}… / course_maps ${mapRow.id.slice(0, 8)}…`,
+        });
+      } catch (e: any) {
+        const msg = e?.message ?? "Unknown Supabase error";
+        // eslint-disable-next-line no-console
+        console.error("[CourseMapper] Supabase save failed:", e);
+        setSaveStatus("error");
+        setLastError(msg);
+        setResultId(null);
+        // Local fallback so the user still sees their recent maps list updated
+        const demoRow: DemoRow = {
+          id: `demo-${Date.now()}`,
+          summary: map.summary,
+          created_at: new Date().toISOString(),
+          skills: map.skills,
+          roles: map.roles,
+          missing_skills: map.missing_skills,
+          next_steps: map.next_steps,
+        };
+        const next = [demoRow, ...loadDemoRecent()];
+        saveDemoRecent(next);
+        setRecent(next);
+        toast({
+          title: "Generated locally, but Supabase save failed.",
+          description: msg,
           variant: "destructive",
         });
       }
-
-      // Demo fallback
-      const demoRow: DemoRow = {
-        id: `demo-${Date.now()}`,
-        summary: map.summary,
-        created_at: new Date().toISOString(),
-        skills: map.skills,
-        roles: map.roles,
-        missing_skills: map.missing_skills,
-        next_steps: map.next_steps,
-      };
-      const next = [demoRow, ...loadDemoRecent()];
-      saveDemoRecent(next);
-      setRecent(next);
-      setResultId(null);
     } catch (e: any) {
       toast({ title: "Failed to generate map", description: e.message, variant: "destructive" });
     } finally {
