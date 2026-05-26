@@ -2,120 +2,213 @@ import type { CourseInput, CourseMap, MappedRole, Signal } from "./types";
 
 interface RoleSpec {
   role: string;
-  keywords: string[];
+  // Core keywords — strong evidence this course supports the role
+  coreKeywords: string[];
+  // Supporting keywords — partial/adjacent evidence
+  supportKeywords: string[];
   baseSkills: string[];
   projectTemplates: string[];
   bulletTemplates: string[];
+  // If true, this role is "interest-gated": never goes above Early Signal
+  // unless the course input explicitly contains its core keywords.
+  interestGated?: boolean;
 }
 
 const ROLE_CATALOG: RoleSpec[] = [
   {
     role: "Software Engineer",
-    keywords: ["programming", "software", "algorithm", "data structure", "java", "python", "c++", "object", "code", "compiler"],
-    baseSkills: ["Problem Solving", "OOP", "Version Control"],
+    coreKeywords: [
+      "programming","software","algorithm","data structure","compiler","debug","testing",
+      "modular","version control","git","command line","cli","object-oriented","oop",
+      "c programming"," c "," c,","c++","java","python","javascript","typescript","rust","go ",
+    ],
+    supportKeywords: ["code","function","module","library","unit test","refactor"],
+    baseSkills: ["Problem Solving","Debugging","Testing","Version Control","Modular Programming"],
     projectTemplates: [
-      "Build a CLI tool that applies a {course} concept to a real dataset",
-      "Open-source a small library demonstrating {course} techniques on GitHub",
+      "Build a small CLI tool in the language taught in {course}, with unit tests and a README",
+      "Refactor a class assignment from {course} into a clean, modular library on GitHub",
     ],
     bulletTemplates: [
-      "Implemented {course} concepts in a production-style project using modern tooling and unit tests",
-      "Refactored {course} coursework into a reusable module, improving readability and test coverage",
+      "Implemented and tested a modular {course} project using version control and a structured debugging workflow",
+      "Wrote unit tests and refactored coursework from {course} to improve readability and maintainability",
+    ],
+  },
+  {
+    role: "Systems Programmer",
+    coreKeywords: [
+      "memory management","pointer","pointers","systems programming","low-level","kernel",
+      "operating system","embedded","assembly","c programming"," c ","manual memory",
+    ],
+    supportKeywords: ["allocation","stack","heap","performance","linker","compiler"],
+    baseSkills: ["C Programming","Memory Management","Pointers","Debugging","Command-Line Tools"],
+    projectTemplates: [
+      "Implement a small memory allocator or data structure in C, demonstrating concepts from {course}",
+      "Write a command-line utility in C that uses pointers and manual memory management",
+    ],
+    bulletTemplates: [
+      "Built a C utility applying pointer arithmetic and manual memory management taught in {course}",
+      "Used command-line tools and a debugger to diagnose and fix memory issues in a {course} project",
+    ],
+  },
+  {
+    role: "Embedded Software Developer",
+    coreKeywords: ["embedded","firmware","microcontroller","arduino","stm32","rtos","hardware","driver"],
+    supportKeywords: ["c programming"," c ","memory","pointer","low-level"],
+    baseSkills: ["C Programming","Memory Management","Microcontrollers","Hardware Interfacing","Real-Time Constraints"],
+    projectTemplates: [
+      "Prototype a small embedded project (e.g. Arduino) using C concepts from {course}",
+      "Write firmware-style C code that reads a sensor and reacts within a fixed time budget",
+    ],
+    bulletTemplates: [
+      "Wrote C code applying memory and pointer concepts from {course} in a small embedded-style project",
     ],
   },
   {
     role: "Data Analyst",
-    keywords: ["statistic", "data", "excel", "sql", "probability", "regression", "analysis", "visualization", "tableau"],
-    baseSkills: ["SQL", "Excel", "Data Visualization", "Statistics"],
+    coreKeywords: ["statistic","sql","dataset","data analysis","regression","tableau","power bi","dashboard","excel","pandas"," r ","r,","r programming"],
+    supportKeywords: ["data","visualization","analytics","probability"],
+    baseSkills: ["SQL","Excel","Data Visualization","Statistics"],
     projectTemplates: [
-      "Analyze a public dataset using techniques from {course} and publish a dashboard",
-      "Write a case study comparing two statistical methods covered in {course}",
+      "Analyze a public dataset and publish a short write-up with charts",
+      "Build a simple dashboard summarizing a dataset relevant to your interests",
     ],
     bulletTemplates: [
-      "Applied {course} statistical methods to analyze a 10K+ row dataset, surfacing 3 actionable insights",
-      "Built an interactive dashboard visualizing key metrics learned in {course}",
+      "Analyzed a public dataset and summarized findings in a short report with charts",
     ],
+    interestGated: true,
   },
   {
     role: "Machine Learning Engineer",
-    keywords: ["machine learning", "ml", "neural", "ai", "deep", "model", "training", "tensorflow", "pytorch", "regression", "classification"],
-    baseSkills: ["Python", "ML Frameworks", "Linear Algebra", "Model Evaluation"],
+    coreKeywords: ["machine learning","neural network","deep learning","tensorflow","pytorch","model training","classification","regression"],
+    supportKeywords: ["python","statistics","data","model"],
+    baseSkills: ["Python","ML Frameworks","Linear Algebra","Model Evaluation","Statistics"],
     projectTemplates: [
-      "Train and benchmark a model from {course} on a Kaggle-style dataset",
-      "Reproduce a paper covered in {course} and write up findings",
+      "Train a small baseline model on a public dataset and document the workflow",
     ],
     bulletTemplates: [
-      "Trained and evaluated a model from {course}, achieving measurable accuracy improvements over baseline",
-      "Documented an end-to-end ML pipeline applying {course} techniques, including data prep and evaluation",
+      "Trained and evaluated a baseline ML model on a public dataset, documenting the workflow end-to-end",
     ],
+    interestGated: true,
   },
   {
     role: "Product Manager",
-    keywords: ["product", "management", "business", "user", "market", "strategy", "design thinking", "research"],
-    baseSkills: ["User Research", "Prioritization", "Roadmapping", "Communication"],
+    coreKeywords: ["product management","user research","roadmap","prd","market analysis","user interview","product strategy"],
+    supportKeywords: ["product","user","market","business"],
+    baseSkills: ["User Research","Prioritization","Roadmapping","Communication","Market Analysis"],
     projectTemplates: [
-      "Write a PRD for a feature that solves a problem discussed in {course}",
-      "Conduct 5 user interviews around a topic from {course} and synthesize themes",
+      "Write a short PRD for a tool that would help students in your program",
+      "Interview 3-5 peers about a problem you care about and synthesize themes",
     ],
     bulletTemplates: [
-      "Authored a product spec applying frameworks from {course} to a real user problem",
-      "Led a small cross-functional exercise using methodologies from {course}",
+      "Drafted a product spec and conducted user interviews to validate a problem",
     ],
+    interestGated: true,
   },
   {
     role: "Web Developer",
-    keywords: ["web", "html", "css", "javascript", "react", "frontend", "backend", "node", "http", "api"],
-    baseSkills: ["HTML/CSS", "JavaScript", "REST APIs", "Responsive Design"],
+    coreKeywords: ["web","html","css","javascript","react","frontend","backend","node","http","rest api"],
+    supportKeywords: ["api","client","server","browser"],
+    baseSkills: ["HTML/CSS","JavaScript","REST APIs","Responsive Design"],
     projectTemplates: [
-      "Ship a small web app that demonstrates a concept from {course}",
-      "Build a portfolio page documenting your {course} projects",
+      "Ship a small responsive web app that demonstrates a concept from {course}",
     ],
     bulletTemplates: [
-      "Built and deployed a responsive web app showcasing {course} concepts",
-      "Integrated REST APIs in a project inspired by {course}",
+      "Built and deployed a responsive web app applying concepts from {course}",
     ],
   },
   {
     role: "Cybersecurity Analyst",
-    keywords: ["security", "cryptography", "network", "encryption", "attack", "vulnerability", "cyber"],
-    baseSkills: ["Network Fundamentals", "Threat Modeling", "Cryptography Basics"],
+    coreKeywords: ["security","cryptography","encryption","vulnerability","threat","penetration","exploit","cyber"],
+    supportKeywords: ["network","memory","pointer","debug","operating system"],
+    baseSkills: ["Network Fundamentals","Threat Modeling","Cryptography Basics","Secure Coding"],
     projectTemplates: [
-      "Set up a lab environment to demonstrate an attack/defense scenario from {course}",
-      "Write a security audit checklist based on principles from {course}",
+      "Audit a small program for common memory-safety issues and document findings",
+      "Write a short threat-model checklist for a {course}-style project",
     ],
     bulletTemplates: [
-      "Performed a controlled security analysis applying techniques from {course}",
-      "Documented threat models for a sample system using frameworks from {course}",
+      "Reviewed code for common security pitfalls using debugging and testing skills from {course}",
     ],
   },
   {
     role: "UX Designer",
-    keywords: ["design", "user", "interface", "ux", "ui", "wireframe", "prototype", "figma"],
-    baseSkills: ["Wireframing", "Prototyping", "User Research", "Figma"],
+    coreKeywords: ["ux","user interface","wireframe","prototype","figma","usability","interaction design","user research"],
+    supportKeywords: ["design","user"],
+    baseSkills: ["Wireframing","Prototyping","User Research","Figma"],
     projectTemplates: [
-      "Redesign an existing app's flow using principles from {course}",
-      "Run a usability test on a prototype inspired by {course}",
+      "Sketch and prototype a redesign of a tool you use often",
     ],
     bulletTemplates: [
-      "Designed and prototyped a user flow applying UX principles from {course}",
-      "Conducted usability testing with 5 participants on a {course}-inspired prototype",
+      "Prototyped and tested a small UX flow with peers",
     ],
+    interestGated: true,
   },
   {
     role: "Cloud / DevOps Engineer",
-    keywords: ["cloud", "aws", "azure", "gcp", "docker", "kubernetes", "ci", "cd", "devops", "infrastructure"],
-    baseSkills: ["Linux", "Containers", "CI/CD", "Cloud Basics"],
+    coreKeywords: ["cloud","aws","azure","gcp","docker","kubernetes","ci/cd","devops","infrastructure"],
+    supportKeywords: ["linux","command line","cli","version control","git"],
+    baseSkills: ["Linux","Containers","CI/CD","Cloud Basics"],
     projectTemplates: [
-      "Containerize a class project from {course} and deploy it to a free cloud tier",
-      "Set up a CI/CD pipeline for a {course} project",
+      "Containerize a class project and deploy it to a free cloud tier",
     ],
     bulletTemplates: [
-      "Containerized and deployed a {course} project using Docker and a free cloud tier",
-      "Configured CI/CD for a coursework repo, automating tests and deploys",
+      "Containerized and deployed a coursework project using Docker",
     ],
   },
 ];
 
-const STOP = new Set(["the","and","of","to","a","in","for","on","with","an","is","or","as","by","from","this","that","be","are","at","it","we","you"]);
+// Candidate skills extracted ONLY when the text explicitly mentions them.
+// Each entry: canonical skill label + match patterns (lowercased substrings).
+const SKILL_CANDIDATES: { label: string; patterns: string[] }[] = [
+  { label: "C Programming", patterns: ["c programming"," c ", " c,", " c.", " c;", "c language", "ansi c"] },
+  { label: "C++", patterns: ["c++"] },
+  { label: "Java", patterns: ["java"] },
+  { label: "Python", patterns: ["python"] },
+  { label: "JavaScript", patterns: ["javascript"] },
+  { label: "TypeScript", patterns: ["typescript"] },
+  { label: "Rust", patterns: ["rust"] },
+  { label: "Go", patterns: [" go ", "golang"] },
+  { label: "SQL", patterns: ["sql"] },
+  { label: "R", patterns: [" r ", " r,", " r.", "r programming", "rstudio"] },
+  { label: "HTML", patterns: ["html"] },
+  { label: "CSS", patterns: ["css"] },
+  { label: "React", patterns: ["react"] },
+  { label: "Node.js", patterns: ["node.js", "nodejs", "node "] },
+  { label: "Memory Management", patterns: ["memory management", "manual memory", "heap", "stack allocation"] },
+  { label: "Pointers", patterns: ["pointer"] },
+  { label: "Debugging", patterns: ["debug", "gdb", "lldb"] },
+  { label: "Testing", patterns: ["testing", "unit test", "test-driven", "tdd"] },
+  { label: "Modular Programming", patterns: ["modular"] },
+  { label: "Version Control", patterns: ["version control", "git", "github"] },
+  { label: "Command-Line Development", patterns: ["command line", "command-line", "cli", "shell", "bash", "terminal"] },
+  { label: "Software Tools", patterns: ["software tools", "build tools", "makefile", "toolchain"] },
+  { label: "Algorithms", patterns: ["algorithm"] },
+  { label: "Data Structures", patterns: ["data structure"] },
+  { label: "Object-Oriented Programming", patterns: ["object-oriented", "object oriented", "oop"] },
+  { label: "Operating Systems", patterns: ["operating system"] },
+  { label: "Networking", patterns: ["network"] },
+  { label: "Databases", patterns: ["database"] },
+  { label: "Cryptography", patterns: ["cryptograph", "encryption"] },
+  { label: "Statistics", patterns: ["statistic", "probability", "regression"] },
+  { label: "Linear Algebra", patterns: ["linear algebra"] },
+  { label: "Calculus", patterns: ["calculus"] },
+  { label: "Machine Learning", patterns: ["machine learning", "neural network", "deep learning"] },
+  { label: "Excel", patterns: ["excel", "spreadsheet"] },
+  { label: "Data Visualization", patterns: ["data visualization", "dashboard", "tableau", "power bi"] },
+  { label: "User Research", patterns: ["user research", "user interview"] },
+  { label: "Figma", patterns: ["figma"] },
+  { label: "Docker", patterns: ["docker"] },
+  { label: "Linux", patterns: ["linux"] },
+  { label: "AWS", patterns: ["aws", " amazon web"] },
+  { label: "Agile", patterns: ["agile", "scrum"] },
+  { label: "Embedded Systems", patterns: ["embedded", "microcontroller", "firmware"] },
+];
+
+const STOP = new Set(["the","and","of","to","a","in","for","on","with","an","is","or","as","by","from","this","that","be","are","at","it","we","you","will","using","into","such"]);
+
+function normalize(text: string): string {
+  // Pad with spaces so " c " style boundary patterns match at edges.
+  return ` ${(text || "").toLowerCase().replace(/[\n\r\t]/g, " ").replace(/[^a-z0-9+#./, ;-]/g, " ").replace(/\s+/g, " ")} `;
+}
 
 function tokens(text: string): string[] {
   return (text || "")
@@ -125,84 +218,157 @@ function tokens(text: string): string[] {
     .filter((t) => t && t.length > 2 && !STOP.has(t));
 }
 
-function score(spec: RoleSpec, blob: string, interests: string[]): number {
-  const text = blob.toLowerCase();
-  let s = 0;
-  for (const kw of spec.keywords) if (text.includes(kw)) s += 2;
-  for (const i of interests) {
-    if (i && spec.role.toLowerCase().includes(i.toLowerCase())) s += 3;
-    for (const kw of spec.keywords) if (i && kw.includes(i.toLowerCase())) s += 1;
+function countMatches(text: string, keywords: string[]): { hits: number; matched: string[] } {
+  let hits = 0;
+  const matched: string[] = [];
+  for (const kw of keywords) {
+    if (text.includes(kw)) {
+      hits += 1;
+      matched.push(kw.trim());
+    }
   }
-  return s;
+  return { hits, matched };
 }
 
-function signalFor(s: number): Signal {
-  if (s >= 6) return "Strong Signal";
-  if (s >= 3) return "Moderate Signal";
-  if (s >= 1) return "Early Signal";
-  return "Weak Signal";
+function extractSkills(text: string): string[] {
+  const found: string[] = [];
+  for (const c of SKILL_CANDIDATES) {
+    if (c.patterns.some((p) => text.includes(p))) found.push(c.label);
+  }
+  return Array.from(new Set(found));
 }
 
-function extractSkills(blob: string, extras: string[]): string[] {
-  const found = new Set<string>(extras);
-  const candidates = [
-    "Python","Java","C++","JavaScript","TypeScript","SQL","R","HTML","CSS","React","Node.js",
-    "Statistics","Probability","Linear Algebra","Calculus","Algorithms","Data Structures",
-    "Machine Learning","Deep Learning","NLP","Computer Vision",
-    "Networking","Databases","Operating Systems","Cryptography",
-    "Git","Docker","AWS","Linux","Agile","Figma",
-  ];
-  const text = blob.toLowerCase();
-  for (const c of candidates) if (text.includes(c.toLowerCase())) found.add(c);
-  const toks = tokens(blob);
-  for (const t of toks.slice(0, 30)) {
-    if (t.length > 4 && Math.random() < 0) found.add(t);
+function interestMatches(role: RoleSpec, interests: string[]): boolean {
+  const lc = interests.map((i) => (i || "").toLowerCase()).filter(Boolean);
+  if (lc.length === 0) return false;
+  return lc.some((i) =>
+    role.role.toLowerCase().includes(i) ||
+    role.coreKeywords.some((k) => i.includes(k.trim()) || k.trim().includes(i)) ||
+    role.baseSkills.some((s) => s.toLowerCase().includes(i) || i.includes(s.toLowerCase()))
+  );
+}
+
+interface ScoredRole {
+  spec: RoleSpec;
+  signal: Signal;
+  coreHits: string[];
+  supportHits: string[];
+  interestHit: boolean;
+}
+
+function scoreRole(spec: RoleSpec, text: string, interests: string[]): ScoredRole {
+  const core = countMatches(text, spec.coreKeywords);
+  const support = countMatches(text, spec.supportKeywords);
+  const interestHit = interestMatches(spec, interests);
+
+  let signal: Signal;
+  if (core.hits >= 3) signal = "Strong Signal";
+  else if (core.hits >= 2 || (core.hits >= 1 && support.hits >= 2)) signal = "Moderate Signal";
+  else if (core.hits >= 1 || support.hits >= 2 || interestHit) signal = "Early Signal";
+  else signal = "Weak Signal";
+
+  // Interest-gated roles cannot exceed Early Signal unless they have real
+  // core-keyword evidence in the course text.
+  if (spec.interestGated && core.hits < 2) {
+    if (signal === "Strong Signal" || signal === "Moderate Signal") signal = "Early Signal";
+    // If there's no evidence and no stated interest, drop to Weak.
+    if (core.hits === 0 && support.hits === 0 && !interestHit) signal = "Weak Signal";
   }
-  return Array.from(found).slice(0, 12);
+
+  return { spec, signal, coreHits: core.matched, supportHits: support.matched, interestHit };
+}
+
+function buildWhy(scored: ScoredRole, courseName: string, courseSkills: string[]): string {
+  const { spec, signal, coreHits, supportHits, interestHit } = scored;
+  const evidence = Array.from(new Set([...coreHits, ...supportHits])).slice(0, 4);
+  const missingForRole = spec.baseSkills.filter(
+    (s) => !courseSkills.some((cs) => cs.toLowerCase() === s.toLowerCase())
+  ).slice(0, 3);
+
+  const evidencePart = evidence.length
+    ? `Course evidence: mentions ${evidence.join(", ")}.`
+    : interestHit
+    ? `Course evidence: limited direct overlap, but matches a stated career interest.`
+    : `Course evidence: no direct overlap found in the course text.`;
+
+  const gapPart = missingForRole.length
+    ? ` To strengthen this path, add experience with ${missingForRole.join(", ")}.`
+    : "";
+
+  const framing =
+    signal === "Strong Signal"
+      ? `${courseName} directly supports core skills for a ${spec.role}.`
+      : signal === "Moderate Signal"
+      ? `${courseName} overlaps meaningfully with a ${spec.role} role.`
+      : signal === "Early Signal"
+      ? `${courseName} is an early stepping stone toward a ${spec.role} path.`
+      : `${courseName} has limited direct overlap with ${spec.role}.`;
+
+  return `${framing} ${evidencePart}${gapPart}`;
 }
 
 export function generateMockCourseMap(input: CourseInput): CourseMap {
-  const blob = `${input.course_name} ${input.course_description} ${input.syllabus}`;
-  const scored = ROLE_CATALOG.map((spec) => ({ spec, s: score(spec, blob, input.career_interests) }))
-    .sort((a, b) => b.s - a.s);
+  const rawBlob = `${input.course_name} ${input.course_description} ${input.syllabus}`;
+  const text = normalize(rawBlob);
 
-  const top = scored.slice(0, 4);
-  const roles: MappedRole[] = top.map(({ spec, s }) => {
-    const sig = signalFor(s);
-    const why =
-      sig === "Strong Signal"
-        ? `${input.course_name} directly builds the core competencies needed for a ${spec.role}, including ${spec.baseSkills.slice(0,2).join(" and ")}.`
-        : sig === "Moderate Signal"
-        ? `${input.course_name} introduces concepts that overlap meaningfully with a ${spec.role} role, especially around ${spec.baseSkills[0]}.`
-        : sig === "Early Signal"
-        ? `${input.course_name} touches on foundational ideas relevant to a ${spec.role}, useful as an early stepping stone.`
-        : `${input.course_name} has limited direct overlap with ${spec.role}, but transferable habits like structured thinking still apply.`;
-    return {
-      role: spec.role,
-      signal: sig,
-      why,
-      mini_projects: spec.projectTemplates.map((t) => t.split("{course}").join(input.course_name)),
-      resume_bullets: spec.bulletTemplates.map((t) => t.split("{course}").join(input.course_name)),
-    };
-  });
+  // 1. Evidence-based skills: only what the text actually mentions.
+  const skills = extractSkills(text);
 
-  const allRoleSkills = top.flatMap(({ spec }) => spec.baseSkills);
-  const skills = extractSkills(blob, allRoleSkills.slice(0, 4));
+  // 2. Score every role, then pick top roles by signal.
+  const scored = ROLE_CATALOG.map((spec) => scoreRole(spec, text, input.career_interests));
 
-  const missing = Array.from(
-    new Set(top.flatMap(({ spec }) => spec.baseSkills).filter((s) => !skills.includes(s)))
-  ).slice(0, 5);
+  const signalRank: Record<Signal, number> = {
+    "Strong Signal": 3,
+    "Moderate Signal": 2,
+    "Early Signal": 1,
+    "Weak Signal": 0,
+  };
 
+  // Keep roles with at least Early Signal; fall back to top 3 by rank if none.
+  let chosen = scored
+    .filter((r) => r.signal !== "Weak Signal")
+    .sort((a, b) => signalRank[b.signal] - signalRank[a.signal] || b.coreHits.length - a.coreHits.length);
+
+  if (chosen.length === 0) {
+    chosen = scored
+      .slice()
+      .sort((a, b) => signalRank[b.signal] - signalRank[a.signal])
+      .slice(0, 3);
+  } else {
+    chosen = chosen.slice(0, 4);
+  }
+
+  const roles: MappedRole[] = chosen.map((sr) => ({
+    role: sr.spec.role,
+    signal: sr.signal,
+    why: buildWhy(sr, input.course_name, skills),
+    mini_projects: sr.spec.projectTemplates.map((t) => t.split("{course}").join(input.course_name)),
+    resume_bullets: sr.spec.bulletTemplates.map((t) => t.split("{course}").join(input.course_name)),
+  }));
+
+  // 3. Missing skills = base skills of chosen roles that the course did NOT mention.
+  const skillsLc = new Set(skills.map((s) => s.toLowerCase()));
+  const missing_skills = Array.from(
+    new Set(
+      chosen
+        .flatMap((sr) => sr.spec.baseSkills)
+        .filter((s) => !skillsLc.has(s.toLowerCase()))
+    )
+  ).slice(0, 6);
+
+  const topRole = chosen[0]?.spec.role || "broad technical roles";
+  const topicHints = tokens(rawBlob).slice(0, 6).join(", ") || "core concepts of the field";
   const summary =
     `${input.course_name}${input.course_code ? ` (${input.course_code})` : ""} is a ${input.program || "university"} course ` +
-    `that focuses on ${tokens(blob).slice(0, 6).join(", ") || "core concepts of the field"}. ` +
-    `Based on the syllabus, it aligns most strongly with ${top[0]?.spec.role || "broad technical roles"}.`;
+    `that focuses on ${topicHints}. Based on the syllabus, it aligns most strongly with ${topRole}.`;
 
   const next_steps = [
-    `Build at least one portfolio project from the suggestions for ${top[0]?.spec.role || "your top role"}.`,
-    `Close gaps in: ${missing.slice(0, 3).join(", ") || "advanced topics from the syllabus"}.`,
+    `Build at least one portfolio project from the suggestions for ${topRole}.`,
+    missing_skills.length
+      ? `Close gaps in: ${missing_skills.slice(0, 3).join(", ")}.`
+      : `Deepen the topics already covered by shipping a small project end-to-end.`,
     `Pair this course with a hands-on project to convert knowledge into a resume bullet.`,
   ];
 
-  return { summary, skills, roles, missing_skills: missing, next_steps };
+  return { summary, skills, roles, missing_skills, next_steps };
 }
