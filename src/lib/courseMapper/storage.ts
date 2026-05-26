@@ -1,10 +1,10 @@
-import { supabase } from "@/integrations/supabase/client";
+import { externalSupabase, EXTERNAL_SUPABASE_URL } from "@/integrations/supabase/externalClient";
 import type { CourseInput, CourseMap } from "./types";
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
-// One-time dev log so it's visible in the browser console
+const supabase = externalSupabase;
+export const COURSE_MAPPER_SUPABASE_URL = EXTERNAL_SUPABASE_URL;
 // eslint-disable-next-line no-console
-console.log("[CourseMapper] Supabase URL in use:", SUPABASE_URL);
+console.log("[CourseMapper] External Supabase URL in use:", EXTERNAL_SUPABASE_URL);
 
 export async function saveCourseInput(userId: string, input: CourseInput) {
   const { data, error } = await supabase

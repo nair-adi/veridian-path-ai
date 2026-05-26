@@ -8,7 +8,7 @@ import { CourseMapResult } from "@/components/course-mapper/CourseMapResult";
 import { RecentMapsList } from "@/components/course-mapper/RecentMapsList";
 import { SupabaseStatus, type SaveStatus } from "@/components/course-mapper/SupabaseStatus";
 import { generateMockCourseMap } from "@/lib/courseMapper/mockGenerator";
-import { saveCourseInput, saveCourseMap, loadRecentMaps } from "@/lib/courseMapper/storage";
+import { saveCourseInput, saveCourseMap, loadRecentMaps, COURSE_MAPPER_SUPABASE_URL } from "@/lib/courseMapper/storage";
 import { getDemoUserId } from "@/lib/courseMapper/demoSession";
 import type { CourseInput, CourseMap, MappedRole } from "@/lib/courseMapper/types";
 import { toast } from "@/hooks/use-toast";
@@ -50,7 +50,7 @@ const CourseMapper = () => {
   const [connected, setConnected] = useState<boolean>(true);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [lastError, setLastError] = useState<string | null>(null);
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
+  const supabaseUrl = COURSE_MAPPER_SUPABASE_URL;
 
   useEffect(() => {
     // eslint-disable-next-line no-console
