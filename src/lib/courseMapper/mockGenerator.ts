@@ -6,6 +6,11 @@ interface RoleSpec {
   coreKeywords: string[];
   // Supporting keywords — partial/adjacent evidence
   supportKeywords: string[];
+  foundationKeywords?: string[];
+  methodKeywords?: string[];
+  toolKeywords?: string[];
+  appliedKeywords?: string[];
+  strongKeywords?: string[];
   baseSkills: string[];
   projectTemplates: string[];
   bulletTemplates: string[];
@@ -13,6 +18,7 @@ interface RoleSpec {
   // unless the course input explicitly contains its core keywords.
   interestGated?: boolean;
   psychologyGated?: boolean;
+  technicalGated?: boolean;
 }
 
 const ROLE_CATALOG: RoleSpec[] = [
@@ -24,6 +30,10 @@ const ROLE_CATALOG: RoleSpec[] = [
       "c programming"," c "," c,","c++","java","python","javascript","typescript","rust","go ",
     ],
     supportKeywords: ["code","function","module","library","unit test","refactor"],
+    foundationKeywords: ["programming","software","algorithm","data structure","object-oriented","oop"],
+    methodKeywords: ["debug","testing","unit test","modular","refactor","compiler"],
+    toolKeywords: ["git","version control","command line","cli","c programming"," c "," c,","c++","java","python","javascript","typescript","rust","go "],
+    appliedKeywords: ["project","assignment","implement","implemented","build","built","software development","methodology"],
     baseSkills: ["Problem Solving","Debugging","Testing","Version Control","Modular Programming"],
     projectTemplates: [
       "Build a small CLI tool in the language taught in {course}, with unit tests and a README",
@@ -33,6 +43,7 @@ const ROLE_CATALOG: RoleSpec[] = [
       "Implemented and tested a modular {course} project using version control and a structured debugging workflow",
       "Wrote unit tests and refactored coursework from {course} to improve readability and maintainability",
     ],
+    technicalGated: true,
   },
   {
     role: "Systems Programmer",
@@ -41,6 +52,10 @@ const ROLE_CATALOG: RoleSpec[] = [
       "operating system","embedded","assembly","c programming"," c ","manual memory",
     ],
     supportKeywords: ["allocation","stack","heap","performance","linker","compiler"],
+    foundationKeywords: ["systems programming","operating system","low-level","memory management","pointer","pointers"],
+    methodKeywords: ["memory management","manual memory","allocation","stack","heap","pointer","pointers"],
+    toolKeywords: ["c programming"," c "," c,","assembly","compiler","linker","command line","cli"],
+    appliedKeywords: ["project","assignment","implement","implemented","build","built","practical","methodology"],
     baseSkills: ["C Programming","Memory Management","Pointers","Debugging","Command-Line Tools"],
     projectTemplates: [
       "Implement a small memory allocator or data structure in C, demonstrating concepts from {course}",
@@ -50,11 +65,16 @@ const ROLE_CATALOG: RoleSpec[] = [
       "Built a C utility applying pointer arithmetic and manual memory management taught in {course}",
       "Used command-line tools and a debugger to diagnose and fix memory issues in a {course} project",
     ],
+    technicalGated: true,
   },
   {
     role: "Embedded Software Developer",
     coreKeywords: ["embedded","firmware","microcontroller","arduino","stm32","rtos","hardware","driver"],
     supportKeywords: ["c programming"," c ","memory","pointer","low-level"],
+    foundationKeywords: ["c programming"," c "," c,","memory management","pointer","pointers","low-level"],
+    methodKeywords: ["firmware","driver","real-time","rtos"],
+    toolKeywords: ["embedded","microcontroller","arduino","stm32","hardware"],
+    appliedKeywords: ["prototype","sensor","hardware","firmware","embedded project"],
     baseSkills: ["C Programming","Memory Management","Microcontrollers","Hardware Interfacing","Real-Time Constraints"],
     projectTemplates: [
       "Prototype a small embedded project (e.g. Arduino) using C concepts from {course}",
@@ -63,6 +83,7 @@ const ROLE_CATALOG: RoleSpec[] = [
     bulletTemplates: [
       "Wrote C code applying memory and pointer concepts from {course} in a small embedded-style project",
     ],
+    technicalGated: true,
   },
   {
     role: "Data Analyst",
@@ -71,7 +92,11 @@ const ROLE_CATALOG: RoleSpec[] = [
       "excel","pandas","r programming","r language","using r","rstudio","tidyverse","ggplot",
       "statistical analysis in r",
     ],
-    supportKeywords: ["data","visualization","analytics","probability"],
+    supportKeywords: ["statistical data","visualization","analytics","probability"],
+    foundationKeywords: ["statistic","probability","regression","analytics"],
+    methodKeywords: ["data analysis","dataset","visualization","dashboard"],
+    toolKeywords: ["sql","tableau","power bi","excel","pandas","r programming","r language","using r","rstudio","tidyverse","ggplot","statistical analysis in r"],
+    appliedKeywords: ["analysis","analyze","dashboard","report","case study","project"],
     baseSkills: ["SQL","Excel","Data Visualization","Statistics"],
     projectTemplates: [
       "Analyze a public dataset and publish a short write-up with charts",
@@ -86,6 +111,9 @@ const ROLE_CATALOG: RoleSpec[] = [
     role: "UX Researcher",
     coreKeywords: ["ux research","user research","user interview","usability","human behavior","behavior","cognition","perception"],
     supportKeywords: ["psychology","survey","observation","motivation","emotion","learning","social behavior"],
+    foundationKeywords: ["human behavior","behavior","cognition","perception","psychology","motivation","emotion","learning","social behavior"],
+    methodKeywords: ["ux research","user research","user interview","usability","survey","observation"],
+    appliedKeywords: ["study","case study","project","lab","assignment","interview guide"],
     baseSkills: ["User Research","Human Behavior","Cognition","Behavioral Interpretation","Research Methods"],
     projectTemplates: [
       "Run a small usability observation study and connect user behavior to concepts from {course}",
@@ -102,6 +130,10 @@ const ROLE_CATALOG: RoleSpec[] = [
     role: "Market Research Analyst",
     coreKeywords: ["market research","survey","consumer behavior","behavior","motivation","social behavior","personality"],
     supportKeywords: ["psychology","research method","experiment","emotion","perception","interpretation"],
+    foundationKeywords: ["consumer behavior","behavior","motivation","social behavior","personality","psychology","emotion","perception"],
+    methodKeywords: ["market research","survey","research method","survey design","consumer research","customer segmentation","pricing analysis","market data","campaign analysis","brand research"],
+    appliedKeywords: ["case study","project","lab","assignment","analysis","analyze"],
+    strongKeywords: ["market research","survey design","consumer research","customer segmentation","pricing analysis","market data","campaign analysis","brand research"],
     baseSkills: ["Research Methods","Human Behavior","Motivation","Social Behavior","Behavioral Interpretation"],
     projectTemplates: [
       "Design a short survey that studies how motivation or perception shapes consumer choices",
@@ -118,6 +150,9 @@ const ROLE_CATALOG: RoleSpec[] = [
     role: "HR / People Analytics",
     coreKeywords: ["people analytics","human resources","workplace behavior","motivation","personality","social behavior"],
     supportKeywords: ["psychology","behavior","survey","research method","emotion","development"],
+    foundationKeywords: ["motivation","personality","social behavior","psychology","behavior","emotion","development"],
+    methodKeywords: ["people analytics","human resources","workplace behavior","survey","research method"],
+    appliedKeywords: ["case study","project","lab","assignment","analysis","analyze"],
     baseSkills: ["Human Behavior","Motivation","Personality","Social Behavior","Research Methods"],
     projectTemplates: [
       "Create a workplace motivation survey and summarize patterns in employee behavior",
@@ -137,6 +172,12 @@ const ROLE_CATALOG: RoleSpec[] = [
       "motivation","emotion","experiment","research method",
     ],
     supportKeywords: ["personality","development","social behavior","interpretation","survey","observation"],
+    foundationKeywords: [
+      "psychology","psychological","behavior","cognition","memory","learning","perception",
+      "motivation","emotion","personality","development","social behavior",
+    ],
+    methodKeywords: ["experiment","research method","survey","observation","interpretation"],
+    appliedKeywords: ["lab","project","assignment","study","case study","hypothesis","variables"],
     baseSkills: [
       "Human Behavior","Cognition","Memory","Learning","Perception","Motivation",
       "Emotion","Psychological Experiments","Research Methods",
@@ -155,6 +196,9 @@ const ROLE_CATALOG: RoleSpec[] = [
     role: "Consumer Insights Analyst",
     coreKeywords: ["consumer insights","consumer behavior","behavior","motivation","emotion","perception","social behavior"],
     supportKeywords: ["psychology","survey","observation","personality","research method","interpretation"],
+    foundationKeywords: ["consumer behavior","behavior","motivation","emotion","perception","social behavior","psychology","personality"],
+    methodKeywords: ["consumer insights","survey","observation","research method","interpretation"],
+    appliedKeywords: ["case study","project","assignment","analysis","analyze","report"],
     baseSkills: ["Human Behavior","Motivation","Emotion","Perception","Social Behavior","Research Methods"],
     projectTemplates: [
       "Analyze how motivation, emotion, or perception could influence a consumer decision",
@@ -205,6 +249,7 @@ const ROLE_CATALOG: RoleSpec[] = [
     bulletTemplates: [
       "Built and deployed a responsive web app applying concepts from {course}",
     ],
+    technicalGated: true,
   },
   {
     role: "Cybersecurity Analyst",
@@ -218,6 +263,7 @@ const ROLE_CATALOG: RoleSpec[] = [
     bulletTemplates: [
       "Reviewed code for common security pitfalls using debugging and testing skills from {course}",
     ],
+    technicalGated: true,
   },
   {
     role: "UX Designer",
@@ -243,6 +289,7 @@ const ROLE_CATALOG: RoleSpec[] = [
     bulletTemplates: [
       "Containerized and deployed a coursework project using Docker",
     ],
+    technicalGated: true,
   },
 ];
 
@@ -312,6 +359,10 @@ const TECHNICAL_ROLES_REQUIRING_COURSE_EVIDENCE = new Set([
   "Embedded Software Developer",
 ]);
 
+const SKILL_EQUIVALENTS: Record<string, string[]> = {
+  "Command-Line Tools": ["Command-Line Development"],
+};
+
 const STOP = new Set(["the","and","of","to","a","in","for","on","with","an","is","or","as","by","from","this","that","be","are","at","it","we","you","will","using","into","such"]);
 
 const EXPLICIT_R_PHRASES = new Set([
@@ -341,6 +392,37 @@ const PSYCHOLOGY_CONTEXT_PATTERNS = [
   "behavioural findings",
   "psychological experiment",
   "psychological experiments",
+];
+
+const TECHNICAL_CONTEXT_PATTERNS = [
+  "programming",
+  "software",
+  "software development",
+  "code",
+  "coding",
+  "algorithm",
+  "data structure",
+  "data structures",
+  "debug",
+  "debugging",
+  "testing",
+  "unit test",
+  "version control",
+  "git",
+  "command line",
+  "command-line",
+  "cli",
+  "c programming",
+  "java",
+  "python",
+  "javascript",
+  "typescript",
+  "web",
+  "api",
+  "network",
+  "security",
+  "cloud",
+  "docker",
 ];
 
 function normalize(text: string): string {
@@ -382,6 +464,10 @@ function hasPsychologyContext(text: string): boolean {
   return PSYCHOLOGY_CONTEXT_PATTERNS.some((pattern) => text.includes(pattern));
 }
 
+function hasTechnicalContext(text: string): boolean {
+  return TECHNICAL_CONTEXT_PATTERNS.some((pattern) => matchesPattern(text, pattern));
+}
+
 function countMatches(text: string, keywords: string[]): { hits: number; matched: string[] } {
   let hits = 0;
   const matched: string[] = [];
@@ -419,37 +505,117 @@ interface ScoredRole {
   signal: Signal;
   coreHits: string[];
   supportHits: string[];
+  foundationHits: string[];
+  methodHits: string[];
+  toolHits: string[];
+  appliedHits: string[];
   interestHit: boolean;
+  evidenceLevel: "direct" | "foundation" | "interest" | "none";
 }
 
 function scoreRole(spec: RoleSpec, text: string, interests: string[]): ScoredRole {
   if (spec.psychologyGated && !hasPsychologyContext(text)) {
-    return { spec, signal: "Weak Signal", coreHits: [], supportHits: [], interestHit: false };
+    return {
+      spec,
+      signal: "Weak Signal",
+      coreHits: [],
+      supportHits: [],
+      foundationHits: [],
+      methodHits: [],
+      toolHits: [],
+      appliedHits: [],
+      interestHit: false,
+      evidenceLevel: "none",
+    };
+  }
+
+  if (spec.technicalGated && !hasTechnicalContext(text)) {
+    return {
+      spec,
+      signal: "Weak Signal",
+      coreHits: [],
+      supportHits: [],
+      foundationHits: [],
+      methodHits: [],
+      toolHits: [],
+      appliedHits: [],
+      interestHit: false,
+      evidenceLevel: "none",
+    };
   }
 
   const core = countMatches(text, spec.coreKeywords);
   const support = countMatches(text, spec.supportKeywords);
+  const foundation = countMatches(text, spec.foundationKeywords ?? []);
+  const method = countMatches(text, spec.methodKeywords ?? []);
+  const tool = countMatches(text, spec.toolKeywords ?? []);
+  const applied = countMatches(text, spec.appliedKeywords ?? []);
+  const strong = countMatches(text, spec.strongKeywords ?? []);
   const interestHit = interestMatches(spec, interests);
+  const usesEvidenceTiers = Boolean(
+    spec.foundationKeywords?.length ||
+    spec.methodKeywords?.length ||
+    spec.toolKeywords?.length ||
+    spec.appliedKeywords?.length
+  );
+  const directHits = method.hits + tool.hits + applied.hits;
+  const foundationalHits = foundation.hits;
+  const anyCourseEvidence = core.hits > 0 || support.hits > 0 || foundationalHits > 0 || directHits > 0;
 
   let signal: Signal;
-  if (core.hits >= 3) signal = "Strong Signal";
-  else if (core.hits >= 2 || (core.hits >= 1 && support.hits >= 2)) signal = "Moderate Signal";
-  else if (core.hits >= 1 || support.hits >= 2 || interestHit) signal = "Early Signal";
-  else signal = "Weak Signal";
-
-  // Interest-gated roles cannot exceed Early Signal unless they have real
-  // core-keyword evidence in the course text.
-  if (spec.interestGated && core.hits < 2) {
-    if (signal === "Strong Signal" || signal === "Moderate Signal") signal = "Early Signal";
-    // If there's no evidence and no stated interest, drop to Weak.
-    if (core.hits === 0 && support.hits === 0 && !interestHit) signal = "Weak Signal";
+  if (usesEvidenceTiers) {
+    if (directHits >= 2 && (foundationalHits >= 1 || core.hits >= 2)) signal = "Strong Signal";
+    else if (directHits >= 1 || foundationalHits >= 2 || core.hits >= 2) signal = "Moderate Signal";
+    else if (foundationalHits >= 1 || core.hits >= 1 || support.hits >= 2 || interestHit) signal = "Early Signal";
+    else signal = "Weak Signal";
+  } else {
+    if (core.hits >= 3) signal = "Strong Signal";
+    else if (core.hits >= 2 || (core.hits >= 1 && support.hits >= 2)) signal = "Moderate Signal";
+    else if (core.hits >= 1 || support.hits >= 2 || interestHit) signal = "Early Signal";
+    else signal = "Weak Signal";
   }
 
-  return { spec, signal, coreHits: core.matched, supportHits: support.matched, interestHit };
+  // Interest alone is exploratory only; it never creates Moderate/Strong.
+  if (!anyCourseEvidence) {
+    signal = interestHit ? "Early Signal" : "Weak Signal";
+  }
+
+  if (signal === "Strong Signal" && spec.strongKeywords?.length && strong.hits === 0) {
+    signal = "Moderate Signal";
+  }
+
+  const evidenceLevel =
+    directHits > 0
+      ? "direct"
+      : foundationalHits > 0 || core.hits > 0 || support.hits > 0
+      ? "foundation"
+      : interestHit
+      ? "interest"
+      : "none";
+
+  return {
+    spec,
+    signal,
+    coreHits: core.matched,
+    supportHits: support.matched,
+    foundationHits: foundation.matched,
+    methodHits: method.matched,
+    toolHits: tool.matched,
+    appliedHits: applied.matched,
+    interestHit,
+    evidenceLevel,
+  };
 }
 
 function hasCourseEvidence(scored: ScoredRole): boolean {
-  return scored.coreHits.length > 0 || scored.supportHits.length > 0;
+  return (
+    scored.coreHits.length > 0 ||
+    scored.supportHits.length > 0 ||
+    scored.foundationHits.length > 0 ||
+    scored.methodHits.length > 0 ||
+    scored.toolHits.length > 0 ||
+    scored.appliedHits.length > 0
+  );
 }
 
 function hasEnoughEvidenceForRole(scored: ScoredRole): boolean {
@@ -459,18 +625,27 @@ function hasEnoughEvidenceForRole(scored: ScoredRole): boolean {
   return hasCourseEvidence(scored) || scored.interestHit;
 }
 
-function buildWhy(scored: ScoredRole, courseName: string, courseSkills: string[]): string {
-  const { spec, signal, coreHits, supportHits, interestHit } = scored;
-  const evidence = Array.from(new Set([...coreHits, ...supportHits])).slice(0, 4);
-  const missingForRole = spec.baseSkills.filter(
-    (s) => !courseSkills.some((cs) => cs.toLowerCase() === s.toLowerCase())
-  ).slice(0, 3);
+function hasDetectedSkill(skill: string, skillsLc: Set<string>): boolean {
+  if (skillsLc.has(skill.toLowerCase())) return true;
+  return (SKILL_EQUIVALENTS[skill] ?? []).some((equivalent) => skillsLc.has(equivalent.toLowerCase()));
+}
 
-  const evidencePart = evidence.length
-    ? `Course evidence: mentions ${evidence.join(", ")}.`
-    : interestHit
-    ? `Course evidence: limited direct overlap, but matches a stated career interest.`
-    : `Course evidence: no direct overlap found in the course text.`;
+function buildWhy(scored: ScoredRole, courseName: string, courseSkills: string[]): string {
+  const { spec, signal, coreHits, supportHits, foundationHits, methodHits, toolHits, appliedHits, interestHit, evidenceLevel } = scored;
+  const directEvidence = Array.from(new Set([...methodHits, ...toolHits, ...appliedHits])).slice(0, 4);
+  const foundationEvidence = Array.from(new Set([...foundationHits, ...coreHits, ...supportHits])).slice(0, 4);
+  const evidence = evidenceLevel === "direct" ? directEvidence : foundationEvidence;
+  const courseSkillsLc = new Set(courseSkills.map((cs) => cs.toLowerCase()));
+  const missingForRole = spec.baseSkills.filter((s) => !hasDetectedSkill(s, courseSkillsLc)).slice(0, 3);
+
+  const evidencePart =
+    evidenceLevel === "direct" && evidence.length
+      ? `Course evidence: direct applied evidence includes ${evidence.join(", ")}.`
+      : evidenceLevel === "foundation" && evidence.length
+      ? `Course evidence: foundational overlap includes ${evidence.join(", ")}.`
+      : interestHit
+      ? `Course evidence: limited direct course evidence; this is a future pairing direction based on stated interest.`
+      : `Course evidence: no direct overlap found in the course text.`;
 
   const gapPart = missingForRole.length
     ? ` To strengthen this path, add experience with ${missingForRole.join(", ")}.`
@@ -509,7 +684,12 @@ export function generateMockCourseMap(input: CourseInput): CourseMap {
   // technical roles for unrelated standalone courses.
   let chosen = scored
     .filter((r) => r.signal !== "Weak Signal" && hasEnoughEvidenceForRole(r))
-    .sort((a, b) => signalRank[b.signal] - signalRank[a.signal] || b.coreHits.length - a.coreHits.length);
+    .sort(
+      (a, b) =>
+        signalRank[b.signal] - signalRank[a.signal] ||
+        Number(b.evidenceLevel === "direct") - Number(a.evidenceLevel === "direct") ||
+        b.coreHits.length - a.coreHits.length
+    );
 
   if (chosen.length === 0) {
     chosen = scored
@@ -541,7 +721,7 @@ export function generateMockCourseMap(input: CourseInput): CourseMap {
     new Set(
       chosen
         .flatMap((sr) => sr.spec.baseSkills)
-        .filter((s) => !skillsLc.has(s.toLowerCase()))
+        .filter((s) => !hasDetectedSkill(s, skillsLc))
     )
   ).slice(0, 6);
 
