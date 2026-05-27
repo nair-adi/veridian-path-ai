@@ -12,6 +12,7 @@ interface RoleSpec {
   // If true, this role is "interest-gated": never goes above Early Signal
   // unless the course input explicitly contains its core keywords.
   interestGated?: boolean;
+  psychologyGated?: boolean;
 }
 
 const ROLE_CATALOG: RoleSpec[] = [
@@ -65,7 +66,11 @@ const ROLE_CATALOG: RoleSpec[] = [
   },
   {
     role: "Data Analyst",
-    coreKeywords: ["statistic","sql","dataset","data analysis","regression","tableau","power bi","dashboard","excel","pandas"," r ","r,","r programming"],
+    coreKeywords: [
+      "statistic","sql","dataset","data analysis","regression","tableau","power bi","dashboard",
+      "excel","pandas","r programming","r language","using r","rstudio","tidyverse","ggplot",
+      "statistical analysis in r",
+    ],
     supportKeywords: ["data","visualization","analytics","probability"],
     baseSkills: ["SQL","Excel","Data Visualization","Statistics"],
     projectTemplates: [
@@ -76,6 +81,91 @@ const ROLE_CATALOG: RoleSpec[] = [
       "Analyzed a public dataset and summarized findings in a short report with charts",
     ],
     interestGated: true,
+  },
+  {
+    role: "UX Researcher",
+    coreKeywords: ["ux research","user research","user interview","usability","human behavior","behavior","cognition","perception"],
+    supportKeywords: ["psychology","survey","observation","motivation","emotion","learning","social behavior"],
+    baseSkills: ["User Research","Human Behavior","Cognition","Behavioral Interpretation","Research Methods"],
+    projectTemplates: [
+      "Run a small usability observation study and connect user behavior to concepts from {course}",
+      "Create a survey and interview guide that explores motivation, memory, or perception in a user experience",
+    ],
+    bulletTemplates: [
+      "Conducted user observations and interpreted behavior through concepts from {course}",
+      "Designed a lightweight UX research study using survey and interview methods",
+    ],
+    interestGated: true,
+    psychologyGated: true,
+  },
+  {
+    role: "Market Research Analyst",
+    coreKeywords: ["market research","survey","consumer behavior","behavior","motivation","social behavior","personality"],
+    supportKeywords: ["psychology","research method","experiment","emotion","perception","interpretation"],
+    baseSkills: ["Research Methods","Human Behavior","Motivation","Social Behavior","Behavioral Interpretation"],
+    projectTemplates: [
+      "Design a short survey that studies how motivation or perception shapes consumer choices",
+      "Analyze a consumer behavior case study using concepts from {course}",
+    ],
+    bulletTemplates: [
+      "Built and interpreted a survey-based market research study using behavioral science concepts",
+      "Analyzed consumer decision patterns through motivation and perception frameworks",
+    ],
+    interestGated: true,
+    psychologyGated: true,
+  },
+  {
+    role: "HR / People Analytics",
+    coreKeywords: ["people analytics","human resources","workplace behavior","motivation","personality","social behavior"],
+    supportKeywords: ["psychology","behavior","survey","research method","emotion","development"],
+    baseSkills: ["Human Behavior","Motivation","Personality","Social Behavior","Research Methods"],
+    projectTemplates: [
+      "Create a workplace motivation survey and summarize patterns in employee behavior",
+      "Write a people analytics case study connecting personality or development concepts to team dynamics",
+    ],
+    bulletTemplates: [
+      "Applied behavioral science concepts to interpret workplace motivation and team behavior",
+      "Designed a survey framework for studying employee motivation and social behavior",
+    ],
+    interestGated: true,
+    psychologyGated: true,
+  },
+  {
+    role: "Behavioral Research Assistant",
+    coreKeywords: [
+      "psychology","psychological","behavior","cognition","memory","learning","perception",
+      "motivation","emotion","experiment","research method",
+    ],
+    supportKeywords: ["personality","development","social behavior","interpretation","survey","observation"],
+    baseSkills: [
+      "Human Behavior","Cognition","Memory","Learning","Perception","Motivation",
+      "Emotion","Psychological Experiments","Research Methods",
+    ],
+    projectTemplates: [
+      "Summarize a basic behavioral experiment and identify its hypothesis, variables, and interpretation",
+      "Create a case study explaining memory, learning, motivation, or perception in everyday behavior",
+    ],
+    bulletTemplates: [
+      "Interpreted behavioral evidence using cognition, memory, learning, and perception concepts from {course}",
+      "Analyzed a psychological experiment by identifying variables, observations, and conclusions",
+    ],
+    psychologyGated: true,
+  },
+  {
+    role: "Consumer Insights Analyst",
+    coreKeywords: ["consumer insights","consumer behavior","behavior","motivation","emotion","perception","social behavior"],
+    supportKeywords: ["psychology","survey","observation","personality","research method","interpretation"],
+    baseSkills: ["Human Behavior","Motivation","Emotion","Perception","Social Behavior","Research Methods"],
+    projectTemplates: [
+      "Analyze how motivation, emotion, or perception could influence a consumer decision",
+      "Build a short consumer observation report using behavioral concepts from {course}",
+    ],
+    bulletTemplates: [
+      "Applied behavioral science concepts to explain consumer motivation and decision patterns",
+      "Created a consumer insights report grounded in observation and behavioral interpretation",
+    ],
+    interestGated: true,
+    psychologyGated: true,
   },
   {
     role: "Machine Learning Engineer",
@@ -158,7 +248,7 @@ const ROLE_CATALOG: RoleSpec[] = [
 
 // Candidate skills extracted ONLY when the text explicitly mentions them.
 // Each entry: canonical skill label + match patterns (lowercased substrings).
-const SKILL_CANDIDATES: { label: string; patterns: string[] }[] = [
+const SKILL_CANDIDATES: { label: string; patterns: string[]; psychologyGated?: boolean }[] = [
   { label: "C Programming", patterns: ["c programming"," c ", " c,", " c.", " c;", "c language", "ansi c"] },
   { label: "C++", patterns: ["c++"] },
   { label: "Java", patterns: ["java"] },
@@ -168,7 +258,7 @@ const SKILL_CANDIDATES: { label: string; patterns: string[] }[] = [
   { label: "Rust", patterns: ["rust"] },
   { label: "Go", patterns: [" go ", "golang"] },
   { label: "SQL", patterns: ["sql"] },
-  { label: "R", patterns: [" r ", " r,", " r.", "r programming", "rstudio"] },
+  { label: "R", patterns: ["r programming", "r language", "using r", "rstudio", "tidyverse", "ggplot", "statistical analysis in r"] },
   { label: "HTML", patterns: ["html"] },
   { label: "CSS", patterns: ["css"] },
   { label: "React", patterns: ["react"] },
@@ -201,9 +291,57 @@ const SKILL_CANDIDATES: { label: string; patterns: string[] }[] = [
   { label: "AWS", patterns: ["aws", " amazon web"] },
   { label: "Agile", patterns: ["agile", "scrum"] },
   { label: "Embedded Systems", patterns: ["embedded", "microcontroller", "firmware"] },
+  { label: "Human Behavior", patterns: ["human behavior", "behavior", "behaviour", "psychology", "psychological"], psychologyGated: true },
+  { label: "Cognition", patterns: ["cognition", "cognitive"], psychologyGated: true },
+  { label: "Memory", patterns: ["memory"], psychologyGated: true },
+  { label: "Learning", patterns: ["learning"], psychologyGated: true },
+  { label: "Perception", patterns: ["perception", "perceptual"], psychologyGated: true },
+  { label: "Motivation", patterns: ["motivation", "motivational"], psychologyGated: true },
+  { label: "Emotion", patterns: ["emotion", "emotional"], psychologyGated: true },
+  { label: "Social Behavior", patterns: ["social behavior", "social behaviour", "social psychology"], psychologyGated: true },
+  { label: "Behavioral Interpretation", patterns: ["behavioral interpretation", "behavioural interpretation", "interpret behavior", "interpretation of behavior"], psychologyGated: true },
+  { label: "Psychological Experiments", patterns: ["psychological experiment", "psychology experiment", "experiment"], psychologyGated: true },
+  { label: "Personality", patterns: ["personality"], psychologyGated: true },
+  { label: "Development", patterns: ["development", "developmental"], psychologyGated: true },
+  { label: "Research Methods", patterns: ["research method", "research methods", "survey", "observation"], psychologyGated: true },
 ];
 
+const TECHNICAL_ROLES_REQUIRING_COURSE_EVIDENCE = new Set([
+  "Software Engineer",
+  "Systems Programmer",
+  "Embedded Software Developer",
+]);
+
 const STOP = new Set(["the","and","of","to","a","in","for","on","with","an","is","or","as","by","from","this","that","be","are","at","it","we","you","will","using","into","such"]);
+
+const EXPLICIT_R_PHRASES = new Set([
+  "r programming",
+  "r language",
+  "using r",
+  "rstudio",
+  "tidyverse",
+  "ggplot",
+  "statistical analysis in r",
+]);
+
+const PSYCHOLOGY_CONTEXT_PATTERNS = [
+  "psychology",
+  "psychological",
+  "human behavior",
+  "human behaviour",
+  "cognitive",
+  "cognition",
+  "perception",
+  "motivation",
+  "emotion",
+  "personality",
+  "social behavior",
+  "social behaviour",
+  "behavioral findings",
+  "behavioural findings",
+  "psychological experiment",
+  "psychological experiments",
+];
 
 function normalize(text: string): string {
   // Pad with spaces so " c " style boundary patterns match at edges.
@@ -218,11 +356,37 @@ function tokens(text: string): string[] {
     .filter((t) => t && t.length > 2 && !STOP.has(t));
 }
 
+function hasExplicitR(text: string, phrase: string): boolean {
+  switch (phrase) {
+    case "r programming":
+      return text.includes(" r programming");
+    case "r language":
+      return text.includes(" r language");
+    case "using r":
+      return text.includes(" using r ") || text.includes(" using r,") || text.includes(" using r.") || text.includes(" using r;");
+    case "statistical analysis in r":
+      return text.includes(" statistical analysis in r ") || text.includes(" statistical analysis in r,") || text.includes(" statistical analysis in r.") || text.includes(" statistical analysis in r;");
+    default:
+      return text.includes(phrase);
+  }
+}
+
+function matchesPattern(text: string, pattern: string): boolean {
+  if (EXPLICIT_R_PHRASES.has(pattern)) {
+    return hasExplicitR(text, pattern);
+  }
+  return text.includes(pattern);
+}
+
+function hasPsychologyContext(text: string): boolean {
+  return PSYCHOLOGY_CONTEXT_PATTERNS.some((pattern) => text.includes(pattern));
+}
+
 function countMatches(text: string, keywords: string[]): { hits: number; matched: string[] } {
   let hits = 0;
   const matched: string[] = [];
   for (const kw of keywords) {
-    if (text.includes(kw)) {
+    if (matchesPattern(text, kw)) {
       hits += 1;
       matched.push(kw.trim());
     }
@@ -232,8 +396,10 @@ function countMatches(text: string, keywords: string[]): { hits: number; matched
 
 function extractSkills(text: string): string[] {
   const found: string[] = [];
+  const psychologyContext = hasPsychologyContext(text);
   for (const c of SKILL_CANDIDATES) {
-    if (c.patterns.some((p) => text.includes(p))) found.push(c.label);
+    if (c.psychologyGated && !psychologyContext) continue;
+    if (c.patterns.some((p) => matchesPattern(text, p))) found.push(c.label);
   }
   return Array.from(new Set(found));
 }
@@ -257,6 +423,10 @@ interface ScoredRole {
 }
 
 function scoreRole(spec: RoleSpec, text: string, interests: string[]): ScoredRole {
+  if (spec.psychologyGated && !hasPsychologyContext(text)) {
+    return { spec, signal: "Weak Signal", coreHits: [], supportHits: [], interestHit: false };
+  }
+
   const core = countMatches(text, spec.coreKeywords);
   const support = countMatches(text, spec.supportKeywords);
   const interestHit = interestMatches(spec, interests);
@@ -276,6 +446,17 @@ function scoreRole(spec: RoleSpec, text: string, interests: string[]): ScoredRol
   }
 
   return { spec, signal, coreHits: core.matched, supportHits: support.matched, interestHit };
+}
+
+function hasCourseEvidence(scored: ScoredRole): boolean {
+  return scored.coreHits.length > 0 || scored.supportHits.length > 0;
+}
+
+function hasEnoughEvidenceForRole(scored: ScoredRole): boolean {
+  if (TECHNICAL_ROLES_REQUIRING_COURSE_EVIDENCE.has(scored.spec.role)) {
+    return hasCourseEvidence(scored);
+  }
+  return hasCourseEvidence(scored) || scored.interestHit;
 }
 
 function buildWhy(scored: ScoredRole, courseName: string, courseSkills: string[]): string {
@@ -324,15 +505,23 @@ export function generateMockCourseMap(input: CourseInput): CourseMap {
     "Weak Signal": 0,
   };
 
-  // Keep roles with at least Early Signal; fall back to top 3 by rank if none.
+  // Keep roles with at least Early Signal, but do not invent unsupported
+  // technical roles for unrelated standalone courses.
   let chosen = scored
-    .filter((r) => r.signal !== "Weak Signal")
+    .filter((r) => r.signal !== "Weak Signal" && hasEnoughEvidenceForRole(r))
     .sort((a, b) => signalRank[b.signal] - signalRank[a.signal] || b.coreHits.length - a.coreHits.length);
 
   if (chosen.length === 0) {
     chosen = scored
       .slice()
-      .sort((a, b) => signalRank[b.signal] - signalRank[a.signal])
+      .filter(hasEnoughEvidenceForRole)
+      .sort(
+        (a, b) =>
+          Number(hasCourseEvidence(b)) - Number(hasCourseEvidence(a)) ||
+          Number(b.interestHit) - Number(a.interestHit) ||
+          b.coreHits.length - a.coreHits.length ||
+          b.supportHits.length - a.supportHits.length
+      )
       .slice(0, 3);
   } else {
     chosen = chosen.slice(0, 4);
@@ -356,7 +545,7 @@ export function generateMockCourseMap(input: CourseInput): CourseMap {
     )
   ).slice(0, 6);
 
-  const topRole = chosen[0]?.spec.role || "broad technical roles";
+  const topRole = chosen[0]?.spec.role || "broad career roles";
   const topicHints = tokens(rawBlob).slice(0, 6).join(", ") || "core concepts of the field";
   const summary =
     `${input.course_name}${input.course_code ? ` (${input.course_code})` : ""} is a ${input.program || "university"} course ` +
