@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
 import {
   Select,
   SelectContent,
@@ -45,7 +44,10 @@ interface SemesterBlock {
 interface PathwaySignal {
   cluster: string;
   level: "Foundation evidence" | "Emerging signal" | "Supports exploration";
-  strength: number;
+  evidenceStatus: {
+    label: string;
+    state: "Strong" | "Present" | "Emerging" | "Developing" | "Light" | "Needed" | "Missing" | "Future layer" | "Not connected yet";
+  }[];
   evidenceCourses: string[];
   evidence: string[];
   missingSkills: string[];
@@ -83,6 +85,23 @@ const sourceVariant: Record<CourseSource, "default" | "secondary" | "outline"> =
   manual: "outline",
 };
 
+const sourceLabel: Record<CourseSource, string> = {
+  required: "Required",
+  elective: "Elective",
+  manual: "Added by student",
+};
+
+const evidenceStateVariant = (
+  state: PathwaySignal["evidenceStatus"][number]["state"]
+): "default" | "secondary" | "outline" => {
+  if (state === "Strong" || state === "Present") return "default";
+  if (state === "Emerging" || state === "Developing") return "secondary";
+  return "outline";
+};
+
+const DEFAULT_VISIBLE_COURSES = 4;
+const DEFAULT_VISIBLE_SKILLS = 4;
+
 const courseJourney: SemesterBlock[] = [
   {
     id: 1,
@@ -102,6 +121,34 @@ const courseJourney: SemesterBlock[] = [
         status: "completed",
         source: "required",
         evidence: ["Probability", "Regression", "Data Interpretation", "Research Methods"],
+      },
+      {
+        code: "ENGL 199",
+        name: "Writing for Technical Audiences",
+        status: "completed",
+        source: "required",
+        evidence: ["Technical Writing", "Communication", "Argument Structure", "Revision"],
+      },
+      {
+        code: "MATH 125",
+        name: "Linear Algebra I",
+        status: "completed",
+        source: "required",
+        evidence: ["Linear Algebra", "Matrix Reasoning", "Problem Solving", "Proof Skills"],
+      },
+      {
+        code: "PSYCO 104",
+        name: "Basic Psychological Processes",
+        status: "completed",
+        source: "elective",
+        evidence: ["Cognition", "Memory", "Learning", "Motivation", "Human Behavior"],
+      },
+      {
+        code: "INT D 101",
+        name: "Student-Led Career Exploration",
+        status: "completed",
+        source: "manual",
+        evidence: ["Career Reflection", "Interest Mapping", "Goal Setting", "Portfolio Planning"],
       },
     ],
   },
@@ -153,7 +200,12 @@ const pathwaySignals: PathwaySignal[] = [
   {
     cluster: "Software & Systems",
     level: "Foundation evidence",
-    strength: 78,
+    evidenceStatus: [
+      { label: "Foundation evidence", state: "Strong" },
+      { label: "Applied method evidence", state: "Developing" },
+      { label: "Project proof", state: "Needed" },
+      { label: "Market/job alignment", state: "Future layer" },
+    ],
     evidenceCourses: ["CMPUT 201", "CMPUT 272"],
     evidence: ["C Programming", "Testing", "Memory Management", "Logic"],
     missingSkills: ["Larger implementation project", "Versioned portfolio artifact", "Systems debugging write-up"],
@@ -162,7 +214,12 @@ const pathwaySignals: PathwaySignal[] = [
   {
     cluster: "Data & Insights",
     level: "Emerging signal",
-    strength: 58,
+    evidenceStatus: [
+      { label: "Foundation evidence", state: "Emerging" },
+      { label: "Applied analysis evidence", state: "Needed" },
+      { label: "Project proof", state: "Needed" },
+      { label: "Market/job alignment", state: "Future layer" },
+    ],
     evidenceCourses: ["STAT 151", "CMPUT 291"],
     evidence: ["Regression", "Data Interpretation", "SQL", "Data Modeling"],
     missingSkills: ["Dashboarding", "Data storytelling", "End-to-end dataset analysis"],
@@ -171,7 +228,12 @@ const pathwaySignals: PathwaySignal[] = [
   {
     cluster: "Human Behavior & Research",
     level: "Emerging signal",
-    strength: 62,
+    evidenceStatus: [
+      { label: "Foundation evidence", state: "Emerging" },
+      { label: "Applied method evidence", state: "Developing" },
+      { label: "Project proof", state: "Needed" },
+      { label: "Market/job alignment", state: "Future layer" },
+    ],
     evidenceCourses: ["PSYCO 104", "STAT 151"],
     evidence: ["Cognition", "Memory", "Motivation", "Research Methods"],
     missingSkills: ["Survey design", "User observation protocol", "Behavioral case study"],
@@ -180,7 +242,12 @@ const pathwaySignals: PathwaySignal[] = [
   {
     cluster: "Product & Innovation",
     level: "Supports exploration",
-    strength: 44,
+    evidenceStatus: [
+      { label: "Foundation evidence", state: "Light" },
+      { label: "Applied discovery evidence", state: "Missing" },
+      { label: "Project proof", state: "Needed" },
+      { label: "Market/job alignment", state: "Future layer" },
+    ],
     evidenceCourses: ["CMPUT 201", "PSYCO 104"],
     evidence: ["Programming foundations", "Human Behavior", "Problem Framing"],
     missingSkills: ["User interviews", "Prototype testing", "Product requirements document"],
@@ -189,7 +256,12 @@ const pathwaySignals: PathwaySignal[] = [
   {
     cluster: "Business & Strategy",
     level: "Supports exploration",
-    strength: 38,
+    evidenceStatus: [
+      { label: "Foundation evidence", state: "Light" },
+      { label: "Applied analysis evidence", state: "Missing" },
+      { label: "Project proof", state: "Needed" },
+      { label: "Market/job alignment", state: "Future layer" },
+    ],
     evidenceCourses: ["ECON 281", "STAT 151"],
     evidence: ["Incentives", "Market Analysis", "Regression"],
     missingSkills: ["Market sizing", "Competitive analysis", "Decision memo"],
@@ -198,7 +270,12 @@ const pathwaySignals: PathwaySignal[] = [
   {
     cluster: "Cybersecurity & Risk",
     level: "Supports exploration",
-    strength: 32,
+    evidenceStatus: [
+      { label: "Foundation evidence", state: "Light" },
+      { label: "Applied security evidence", state: "Missing" },
+      { label: "Project proof", state: "Needed" },
+      { label: "Market/job alignment", state: "Not connected yet" },
+    ],
     evidenceCourses: ["CMPUT 201", "CMPUT 272"],
     evidence: ["Low-level programming", "Logic", "Testing"],
     missingSkills: ["Networks", "Threat modeling", "Secure coding review"],
@@ -265,7 +342,31 @@ const nextBestProjects: ProjectSuggestion[] = [
 
 const CareerPlanner = () => {
   const [selectedWhatIfId, setSelectedWhatIfId] = useState(whatIfCourses[0].id);
+  const [expandedSemesters, setExpandedSemesters] = useState<Record<number, boolean>>({});
+  const [expandedCourseSkills, setExpandedCourseSkills] = useState<Record<string, boolean>>({});
+  const [expandedPathways, setExpandedPathways] = useState<Record<string, boolean>>({});
   const selectedWhatIf = whatIfCourses.find((course) => course.id === selectedWhatIfId) ?? whatIfCourses[0];
+
+  const toggleSemester = (semesterId: number) => {
+    setExpandedSemesters((current) => ({
+      ...current,
+      [semesterId]: !current[semesterId],
+    }));
+  };
+
+  const toggleCourseSkills = (courseCode: string) => {
+    setExpandedCourseSkills((current) => ({
+      ...current,
+      [courseCode]: !current[courseCode],
+    }));
+  };
+
+  const togglePathwayDetails = (cluster: string) => {
+    setExpandedPathways((current) => ({
+      ...current,
+      [cluster]: !current[cluster],
+    }));
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -315,48 +416,93 @@ const CareerPlanner = () => {
             <BookOpen className="w-5 h-5 text-primary" />
             <h3 className="text-xl font-semibold text-foreground">My Course Journey</h3>
           </div>
+          <div className="mb-4 grid grid-cols-1 gap-2 rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground md:grid-cols-3">
+            <p><span className="font-medium text-foreground">Required</span> = part of program plan</p>
+            <p><span className="font-medium text-foreground">Elective</span> = selected course option</p>
+            <p><span className="font-medium text-foreground">Added by student</span> = manually added for exploration</p>
+          </div>
           <div className="space-y-5">
-            {courseJourney.map((semester, idx) => (
-              <div key={semester.id} className="relative pl-10">
-                {idx !== courseJourney.length - 1 && <div className="absolute left-4 top-10 h-full w-px bg-border" />}
-                <div className={`absolute left-0 top-1 rounded-full p-2 ${statusStyle[semester.status]}`}>
-                  {semester.status === "completed" ? <CheckCircle2 className="w-4 h-4" /> : <Circle className="w-4 h-4" />}
-                </div>
-                <Card className="p-5 shadow-[var(--shadow-card)]">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-4">
-                    <div>
-                      <h4 className="text-lg font-semibold text-foreground">{semester.name}</h4>
-                      <p className="text-sm text-muted-foreground capitalize">{semester.status} courses</p>
-                    </div>
-                    <Badge variant={semester.status === "completed" ? "default" : semester.status === "current" ? "secondary" : "outline"}>
-                      {semester.status}
-                    </Badge>
+            {courseJourney.map((semester, idx) => {
+              const isExpanded = Boolean(expandedSemesters[semester.id]);
+              const hiddenCourseCount = Math.max(semester.courses.length - DEFAULT_VISIBLE_COURSES, 0);
+              const visibleCourses = isExpanded
+                ? semester.courses
+                : semester.courses.slice(0, DEFAULT_VISIBLE_COURSES);
+
+              return (
+                <div key={semester.id} className="relative pl-10">
+                  {idx !== courseJourney.length - 1 && <div className="absolute left-4 top-10 h-full w-px bg-border" />}
+                  <div className={`absolute left-0 top-1 rounded-full p-2 ${statusStyle[semester.status]}`}>
+                    {semester.status === "completed" ? <CheckCircle2 className="w-4 h-4" /> : <Circle className="w-4 h-4" />}
                   </div>
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                    {semester.courses.map((course) => (
-                      <div key={course.code} className="rounded-md border border-border bg-background p-4">
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between mb-3">
-                          <div>
-                            <p className="text-sm font-semibold text-foreground">{course.code}</p>
-                            <p className="text-sm text-muted-foreground">{course.name}</p>
-                          </div>
-                          <Badge variant={sourceVariant[course.source]} className="w-fit">
-                            {course.source}
-                          </Badge>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {course.evidence.map((skill) => (
-                            <Badge key={skill} variant="outline" className="text-xs">
-                              {skill}
-                            </Badge>
-                          ))}
-                        </div>
+                  <Card className="p-5 shadow-[var(--shadow-card)]">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-4">
+                      <div>
+                        <h4 className="text-lg font-semibold text-foreground">{semester.name}</h4>
+                        <p className="text-sm text-muted-foreground capitalize">
+                          {semester.status} courses · {semester.courses.length} total
+                        </p>
                       </div>
-                    ))}
-                  </div>
-                </Card>
-              </div>
-            ))}
+                      <Badge variant={semester.status === "completed" ? "default" : semester.status === "current" ? "secondary" : "outline"}>
+                        {semester.status}
+                      </Badge>
+                    </div>
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                      {visibleCourses.map((course) => {
+                        const visibleSkills = course.evidence.slice(0, DEFAULT_VISIBLE_SKILLS);
+                        const hiddenSkillCount = Math.max(course.evidence.length - DEFAULT_VISIBLE_SKILLS, 0);
+
+                        return (
+                          <div key={course.code} className="rounded-md border border-border bg-background p-3">
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between mb-2">
+                              <div>
+                                <p className="text-sm font-semibold text-foreground">{course.code}</p>
+                                <p className="text-sm text-muted-foreground leading-snug">{course.name}</p>
+                              </div>
+                              <Badge variant={sourceVariant[course.source]} className="w-fit">
+                                {sourceLabel[course.source]}
+                              </Badge>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {(expandedCourseSkills[course.code] ? course.evidence : visibleSkills).map((skill) => (
+                                <Badge key={skill} variant="outline" className="text-xs">
+                                  {skill}
+                                </Badge>
+                              ))}
+                              {hiddenSkillCount > 0 && !expandedCourseSkills[course.code] && (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleCourseSkills(course.code)}
+                                  className="inline-flex items-center rounded-full border border-border px-2.5 py-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                                >
+                                  +{hiddenSkillCount} more
+                                </button>
+                              )}
+                              {hiddenSkillCount > 0 && expandedCourseSkills[course.code] && (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleCourseSkills(course.code)}
+                                  className="inline-flex items-center rounded-full border border-border px-2.5 py-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                                >
+                                  Show fewer
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {hiddenCourseCount > 0 && (
+                      <div className="mt-4 flex justify-center sm:justify-start">
+                        <Button variant="outline" size="sm" onClick={() => toggleSemester(semester.id)}>
+                          {isExpanded ? "Collapse" : `View all courses (+${hiddenCourseCount})`}
+                        </Button>
+                      </div>
+                    )}
+                  </Card>
+                </div>
+              );
+            })}
           </div>
         </section>
 
@@ -365,49 +511,75 @@ const CareerPlanner = () => {
             <BarChart3 className="w-5 h-5 text-primary" />
             <h3 className="text-xl font-semibold text-foreground">Pathway Signals</h3>
           </div>
+          <p className="text-sm text-muted-foreground mb-4">
+            These are evidence types, not readiness percentages.
+          </p>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {pathwaySignals.map((signal) => (
-              <Card key={signal.cluster} className="p-5 shadow-[var(--shadow-card)]">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-4">
-                  <div>
-                    <h4 className="text-lg font-semibold text-foreground">{signal.cluster}</h4>
-                    <p className="text-sm text-muted-foreground">{signal.note}</p>
+            {pathwaySignals.map((signal) => {
+              const isExpanded = Boolean(expandedPathways[signal.cluster]);
+
+              return (
+                <Card key={signal.cluster} className="p-5 shadow-[var(--shadow-card)]">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-4">
+                    <div>
+                      <h4 className="text-lg font-semibold text-foreground">{signal.cluster}</h4>
+                      <p className="text-sm text-muted-foreground">{signal.note}</p>
+                    </div>
+                    <Badge variant={signal.level === "Foundation evidence" ? "default" : signal.level === "Emerging signal" ? "secondary" : "outline"}>
+                      {signal.level}
+                    </Badge>
                   </div>
-                  <Badge variant={signal.level === "Foundation evidence" ? "default" : signal.level === "Emerging signal" ? "secondary" : "outline"}>
-                    {signal.level}
-                  </Badge>
-                </div>
-                <Progress value={signal.strength} className="h-2 mb-4" />
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <p className="text-sm font-medium text-foreground mb-2">Evidence from courses</p>
-                    <div className="flex flex-wrap gap-2">
-                      {signal.evidenceCourses.map((course) => (
-                        <Badge key={course} variant="secondary" className="text-xs">
-                          {course}
-                        </Badge>
-                      ))}
-                      {signal.evidence.map((item) => (
-                        <Badge key={item} variant="outline" className="text-xs">
-                          {item}
-                        </Badge>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mb-4"
+                    onClick={() => togglePathwayDetails(signal.cluster)}
+                  >
+                    {isExpanded ? "Hide evidence details" : "View evidence details"}
+                  </Button>
+                  {isExpanded && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-4">
+                      {signal.evidenceStatus.map((status) => (
+                        <div key={`${signal.cluster}-${status.label}`} className="rounded-md border border-border bg-background p-3">
+                          <p className="text-xs font-medium text-muted-foreground mb-1">{status.label}</p>
+                          <Badge variant={evidenceStateVariant(status.state)} className="text-xs">
+                            {status.state}
+                          </Badge>
+                        </div>
                       ))}
                     </div>
+                  )}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <p className="text-sm font-medium text-foreground mb-2">Evidence from courses</p>
+                      <div className="flex flex-wrap gap-2">
+                        {signal.evidenceCourses.map((course) => (
+                          <Badge key={course} variant="secondary" className="text-xs">
+                            {course}
+                          </Badge>
+                        ))}
+                        {signal.evidence.map((item) => (
+                          <Badge key={item} variant="outline" className="text-xs">
+                            {item}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium text-foreground mb-2">Missing applied evidence</p>
+                      <ul className="space-y-1">
+                        {signal.missingSkills.map((skill) => (
+                          <li key={skill} className="text-sm text-muted-foreground flex gap-2">
+                            <Target className="w-3.5 h-3.5 mt-0.5 text-primary shrink-0" />
+                            <span>{skill}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-sm font-medium text-foreground mb-2">Missing applied evidence</p>
-                    <ul className="space-y-1">
-                      {signal.missingSkills.map((skill) => (
-                        <li key={skill} className="text-sm text-muted-foreground flex gap-2">
-                          <Target className="w-3.5 h-3.5 mt-0.5 text-primary shrink-0" />
-                          <span>{skill}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              </Card>
-            ))}
+                </Card>
+              );
+            })}
           </div>
         </section>
 
