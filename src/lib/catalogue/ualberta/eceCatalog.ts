@@ -51,7 +51,19 @@ const sparseEceCourse = (courseCode: string): PublicCatalogueCourse => ({
 // This is a sparse pilot seed, not the full ECE catalogue. Unknown catalogue facts are intentionally null until manually verified from the official source.
 const UALBERTA_ECE_COURSES: PublicCatalogueCourse[] = [
   sparseEceCourse("ECE 201"),
-  sparseEceCourse("ECE 202"),
+  {
+    ...sparseEceCourse("ECE 202"),
+    course_name: "Electrical Circuits I",
+    units: 4.3,
+    fee_index: 8,
+    term_availability: "FIRST",
+    schedule_pattern: "3-1S-3/2",
+    description:
+      "Introductory electrical circuits course covering circuit elements, Ohm's law, KVL, KCL, dividers, loop/nodal analysis, dependent sources, circuit theorems, inductance/capacitance time-domain behavior, sinusoidal signals, phasors, impedance, magnetically coupled networks, and single-phase power.",
+    prerequisites_text: "MATH 101, 102",
+    credit_restrictions:
+      "Credit may be obtained in only one of ECE 202, E E 240, ECE 209 or E E 239, unless approved by the Department.",
+  },
   sparseEceCourse("ECE 203"),
   {
     ...sparseEceCourse("ECE 209A"),
@@ -73,7 +85,19 @@ const UALBERTA_ECE_COURSES: PublicCatalogueCourse[] = [
     term_availability: "EITH/SP/SU",
     schedule_pattern: "3-0-3/2",
   },
-  sparseEceCourse("ECE 210"),
+  {
+    ...sparseEceCourse("ECE 210"),
+    course_name: "Introduction to Digital Logic Design",
+    units: 3.8,
+    fee_index: 8,
+    term_availability: "EITHER",
+    schedule_pattern: "3-0-3/2",
+    description:
+      "Introductory digital logic design course covering Boolean algebra, truth tables, Karnaugh maps, switching devices, NAND/NOR logic, number systems, codes, minimization, combinational networks, synchronous sequential circuits, flip-flops, counters, arithmetic circuits, and CAD/simulation tools for digital design.",
+    prerequisites_text: null,
+    corequisites_text: null,
+    credit_restrictions: "Credit may be obtained in only one of ECE 210, E E 280 or CMPUT 329.",
+  },
   sparseEceCourse("ECE 212"),
   sparseEceCourse("ECE 220"),
   sparseEceCourse("ECE 240"),
