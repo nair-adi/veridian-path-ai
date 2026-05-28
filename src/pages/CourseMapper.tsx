@@ -305,17 +305,20 @@ const CourseMapper = () => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 space-y-6">
+          <div className="lg:col-span-2">
             <CourseInputForm loading={loading} onSubmit={handleSubmit} initialInput={selectedInput} onNewCourse={startNewCourse} />
-            {result && (
-              <CourseMapResult map={result} userId={effectiveUserId} courseMapId={resultId} />
-            )}
           </div>
           <aside className="space-y-3">
             <h3 className="text-lg font-semibold text-foreground">Recent maps</h3>
             <RecentMapsList maps={recent} onOpen={openRecent} />
           </aside>
         </div>
+
+        {result && (
+          <section className="mt-8">
+            <CourseMapResult map={result} userId={effectiveUserId} courseMapId={resultId} />
+          </section>
+        )}
       </main>
 
       <AlertDialog open={!!pendingDuplicateInput} onOpenChange={(open) => !open && setPendingDuplicateInput(null)}>
