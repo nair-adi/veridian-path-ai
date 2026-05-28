@@ -41,10 +41,29 @@ export async function saveCourseMap(userId: string, courseInputId: string, map: 
   return data;
 }
 
-export async function loadRecentMaps(userId: string, limit = 10) {
+export async function loadRecentMaps(userId: string, limit = 50) {
   const { data, error } = await supabase
     .from("course_maps")
-    .select("id, summary, created_at, course_input_id, skills, roles, missing_skills, next_steps")
+    .select(`
+      id,
+      summary,
+      created_at,
+      course_input_id,
+      skills,
+      roles,
+      missing_skills,
+      next_steps,
+      course_inputs (
+        university,
+        program,
+        year_of_study,
+        course_code,
+        course_name,
+        course_description,
+        syllabus,
+        career_interests
+      )
+    `)
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(limit);

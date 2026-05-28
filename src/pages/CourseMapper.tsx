@@ -1,6 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { MapPin } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { CourseInputForm } from "@/components/course-mapper/CourseInputForm";
@@ -14,15 +24,22 @@ import type { CourseInput, CourseMap, MappedRole } from "@/lib/courseMapper/type
 import { toast } from "@/hooks/use-toast";
 
 const DEMO_KEY = "veridian.courseMapper.recent";
+const MAX_VISIBLE_RECENT = 10;
 
 type DemoRow = {
   id: string;
   summary: string;
   created_at: string;
+  course_inputs?: CourseInput | null;
   skills: string[];
   roles: MappedRole[];
   missing_skills: string[];
   next_steps: string[];
+};
+
+type RecentRow = DemoRow & {
+  course_input_id?: string | null;
+  course_inputs?: CourseInput | CourseInput[] | null;
 };
 
 const loadDemoRecent = (): DemoRow[] => {
@@ -36,8 +53,67 @@ const loadDemoRecent = (): DemoRow[] => {
 
 const saveDemoRecent = (rows: DemoRow[]) => {
   try {
-    localStorage.setItem(DEMO_KEY, JSON.stringify(rows.slice(0, 10)));
+    localStorage.setItem(DEMO_KEY, JSON.stringify(rows.slice(0, MAX_VISIBLE_RECENT)));
   } catch {}
+};
+
+const normalizeIdentityPart = (value?: string | number | null) =>
+  String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+
+const courseIdentityFromInput = (input?: Partial<CourseInput> | null) => {
+  if (!input) return null;
+
+  const university = normalizeIdentityPart(input.university);
+  const program = normalizeIdentityPart(input.program);
+  const courseCode = normalizeIdentityPart(input.course_code);
+  const courseName = normalizeIdentityPart(input.course_name);
+
+  if (courseCode) return `${university}|${program}|code:${courseCode}`;
+  if (courseName) return `${university}|${program}|name:${courseName}`;
+  return null;
+};
+
+const courseInputSignature = (input: CourseInput) =>
+  JSON.stringify({
+    university: normalizeIdentityPart(input.university),
+    program: normalizeIdentityPart(input.program),
+    year_of_study: Number(input.year_of_study || 1),
+    course_code: normalizeIdentityPart(input.course_code),
+    course_name: normalizeIdentityPart(input.course_name),
+    course_description: normalizeIdentityPart(input.course_description),
+    syllabus: normalizeIdentityPart(input.syllabus),
+    career_interests: [...(input.career_interests || [])].map(normalizeIdentityPart).filter(Boolean).sort(),
+  });
+
+const getRecentInput = (row: RecentRow): CourseInput | null => {
+  const embeddedInput = Array.isArray(row.course_inputs) ? row.course_inputs[0] : row.course_inputs;
+  if (!embeddedInput) return null;
+
+  return {
+    university: embeddedInput.university || "",
+    program: embeddedInput.program || "",
+    year_of_study: Number(embeddedInput.year_of_study || 1),
+    course_code: embeddedInput.course_code || "",
+    course_name: embeddedInput.course_name || "",
+    course_description: embeddedInput.course_description || "",
+    syllabus: embeddedInput.syllabus || "",
+    career_interests: Array.isArray(embeddedInput.career_interests) ? embeddedInput.career_interests : [],
+  };
+};
+
+const dedupeRecentMaps = (rows: RecentRow[]) => {
+  const seen = new Set<string>();
+  const uniqueRows: RecentRow[] = [];
+
+  rows.forEach((row) => {
+    const key = courseIdentityFromInput(getRecentInput(row)) || `map:${row.id}`;
+    if (seen.has(key)) return;
+
+    seen.add(key);
+    uniqueRows.push(row);
+  });
+
+  return uniqueRows.slice(0, MAX_VISIBLE_RECENT);
 };
 
 const CourseMapper = () => {
@@ -47,6 +123,9 @@ const CourseMapper = () => {
   const [result, setResult] = useState<CourseMap | null>(null);
   const [resultId, setResultId] = useState<string | null>(null);
   const [recent, setRecent] = useState<any[]>([]);
+  const [selectedInput, setSelectedInput] = useState<CourseInput | null>(null);
+  const [selectedInputSignature, setSelectedInputSignature] = useState<string | null>(null);
+  const [pendingDuplicateInput, setPendingDuplicateInput] = useState<CourseInput | null>(null);
   const [connected, setConnected] = useState<boolean>(true);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [lastError, setLastError] = useState<string | null>(null);
@@ -55,34 +134,64 @@ const CourseMapper = () => {
   useEffect(() => {
     // eslint-disable-next-line no-console
     console.log("[CourseMapper] mounted. Supabase URL:", supabaseUrl);
+    const demoUserId = getDemoUserId();
+    setEffectiveUserId(demoUserId);
+    refresh(demoUserId);
+
     supabase.auth.getSession().then(({ data }) => {
       const uid = data.session?.user?.id ?? null;
       setAuthedUserId(uid);
-      const eff = uid ?? getDemoUserId();
-      setEffectiveUserId(eff);
-      refresh(eff);
+      if (uid) {
+        setEffectiveUserId(uid);
+        refresh(uid);
+      }
     });
   }, []);
 
   const refresh = async (uid: string) => {
     try {
       const rows = await loadRecentMaps(uid);
-      setRecent(rows);
+      const uniqueRows = dedupeRecentMaps(rows as RecentRow[]);
+      setRecent(uniqueRows);
+      saveDemoRecent(uniqueRows as DemoRow[]);
       setConnected(true);
     } catch (e: any) {
       // eslint-disable-next-line no-console
       console.error("[CourseMapper] loadRecentMaps failed:", e);
       setConnected(false);
-      setRecent(loadDemoRecent());
+      setRecent(dedupeRecentMaps(loadDemoRecent() as RecentRow[]));
     }
   };
 
   const handleSubmit = async (input: CourseInput) => {
+    if (selectedInputSignature && courseInputSignature(input) === selectedInputSignature) {
+      toast({
+        title: "No changes detected",
+        description: "Edit the course details to update this map, or click New Course to start fresh.",
+      });
+      return;
+    }
+
+    const incomingKey = courseIdentityFromInput(input);
+    const existingCourse = incomingKey
+      ? recent.some((row) => courseIdentityFromInput(getRecentInput(row as RecentRow)) === incomingKey)
+      : false;
+
+    if (existingCourse) {
+      setPendingDuplicateInput(input);
+      return;
+    }
+
+    await generateAndSave(input);
+  };
+
+  const generateAndSave = async (input: CourseInput) => {
     setLoading(true);
     try {
       const map = generateMockCourseMap(input);
       // Always show the generated map locally, regardless of save outcome
       setResult(map);
+      setSelectedInput(input);
 
       try {
         const inputRow = await saveCourseInput(effectiveUserId, input);
@@ -92,6 +201,7 @@ const CourseMapper = () => {
         setConnected(true);
         setSaveStatus("ok");
         setLastError(null);
+        setSelectedInputSignature(courseInputSignature(input));
         await refresh(effectiveUserId);
         toast({
           title: "Saved to Supabase",
@@ -109,14 +219,16 @@ const CourseMapper = () => {
           id: `demo-${Date.now()}`,
           summary: map.summary,
           created_at: new Date().toISOString(),
+          course_inputs: input,
           skills: map.skills,
           roles: map.roles,
           missing_skills: map.missing_skills,
           next_steps: map.next_steps,
         };
-        const next = [demoRow, ...loadDemoRecent()];
+        const next = dedupeRecentMaps([demoRow, ...(loadDemoRecent() as RecentRow[])]);
         saveDemoRecent(next);
         setRecent(next);
+        setSelectedInputSignature(courseInputSignature(input));
         toast({
           title: "Generated locally, but Supabase save failed.",
           description: msg,
@@ -130,9 +242,22 @@ const CourseMapper = () => {
     }
   };
 
+  const updateDuplicateCourseMap = () => {
+    const input = pendingDuplicateInput;
+    setPendingDuplicateInput(null);
+    if (input) {
+      void generateAndSave(input);
+    }
+  };
+
   const openRecent = (id: string) => {
     const row = recent.find((r) => r.id === id);
     if (!row) return;
+    const input = getRecentInput(row as RecentRow);
+    if (input) {
+      setSelectedInput(input);
+      setSelectedInputSignature(courseInputSignature(input));
+    }
     setResult({
       summary: row.summary || "",
       skills: row.skills || [],
@@ -142,6 +267,15 @@ const CourseMapper = () => {
     });
     setResultId(typeof row.id === "string" && row.id.startsWith("demo-") ? null : row.id);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const startNewCourse = () => {
+    setSelectedInput(null);
+    setSelectedInputSignature(null);
+    setResult(null);
+    setResultId(null);
+    setSaveStatus("idle");
+    setLastError(null);
   };
 
   return (
@@ -172,7 +306,7 @@ const CourseMapper = () => {
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
-            <CourseInputForm loading={loading} onSubmit={handleSubmit} />
+            <CourseInputForm loading={loading} onSubmit={handleSubmit} initialInput={selectedInput} onNewCourse={startNewCourse} />
             {result && (
               <CourseMapResult map={result} userId={effectiveUserId} courseMapId={resultId} />
             )}
@@ -183,6 +317,21 @@ const CourseMapper = () => {
           </aside>
         </div>
       </main>
+
+      <AlertDialog open={!!pendingDuplicateInput} onOpenChange={(open) => !open && setPendingDuplicateInput(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Update existing course map?</AlertDialogTitle>
+            <AlertDialogDescription>
+              A course map already exists for this course. Generating again may replace the currently shown saved map for this course. Continue?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setPendingDuplicateInput(null)}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={updateDuplicateCourseMap}>Update course map</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

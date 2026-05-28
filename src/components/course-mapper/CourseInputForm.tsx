@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { z } from "zod";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -21,20 +21,42 @@ const schema = z.object({
 interface Props {
   loading: boolean;
   onSubmit: (input: CourseInput) => void;
+  initialInput?: CourseInput | null;
+  onNewCourse?: () => void;
 }
 
-export const CourseInputForm = ({ loading, onSubmit }: Props) => {
-  const [form, setForm] = useState({
-    university: "",
-    program: "",
-    year_of_study: "1",
-    course_code: "",
-    course_name: "",
-    course_description: "",
-    syllabus: "",
-    career_interests: "",
-  });
+const emptyForm = {
+  university: "",
+  program: "",
+  year_of_study: "1",
+  course_code: "",
+  course_name: "",
+  course_description: "",
+  syllabus: "",
+  career_interests: "",
+};
+
+const inputToForm = (input: CourseInput) => ({
+  university: input.university || "",
+  program: input.program || "",
+  year_of_study: String(input.year_of_study || 1),
+  course_code: input.course_code || "",
+  course_name: input.course_name || "",
+  course_description: input.course_description || "",
+  syllabus: input.syllabus || "",
+  career_interests: input.career_interests?.join(", ") || "",
+});
+
+export const CourseInputForm = ({ loading, onSubmit, initialInput, onNewCourse }: Props) => {
+  const [form, setForm] = useState(emptyForm);
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (initialInput) {
+      setForm(inputToForm(initialInput));
+      setErrors({});
+    }
+  }, [initialInput]);
 
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -62,6 +84,12 @@ export const CourseInputForm = ({ loading, onSubmit }: Props) => {
         ? v.career_interests.split(",").map((s) => s.trim()).filter(Boolean)
         : [],
     });
+  };
+
+  const startNewCourse = () => {
+    setForm(emptyForm);
+    setErrors({});
+    onNewCourse?.();
   };
 
   return (
@@ -100,9 +128,12 @@ export const CourseInputForm = ({ loading, onSubmit }: Props) => {
           <Label htmlFor="ci">Career interests (comma separated, optional)</Label>
           <Input id="ci" value={form.career_interests} onChange={set("career_interests")} placeholder="e.g. data, product, security" />
         </div>
-        <div className="md:col-span-2">
+        <div className="md:col-span-2 flex flex-col gap-2 sm:flex-row">
           <Button type="submit" disabled={loading} className="w-full md:w-auto">
             {loading ? "Generating..." : "Generate Course Map"}
+          </Button>
+          <Button type="button" variant="outline" disabled={loading} onClick={startNewCourse} className="w-full md:w-auto">
+            New Course
           </Button>
         </div>
       </form>
