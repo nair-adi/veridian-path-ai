@@ -13,13 +13,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { MapPin } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { CourseInputForm } from "@/components/course-mapper/CourseInputForm";
+import { CourseInputForm, type CourseJourneyMetadata } from "@/components/course-mapper/CourseInputForm";
 import { CourseMapResult } from "@/components/course-mapper/CourseMapResult";
 import { RecentMapsList } from "@/components/course-mapper/RecentMapsList";
 import { SupabaseStatus, type SaveStatus } from "@/components/course-mapper/SupabaseStatus";
 import { generateMockCourseMap } from "@/lib/courseMapper/mockGenerator";
 import { saveCourseInput, saveCourseMap, loadRecentMaps, COURSE_MAPPER_SUPABASE_URL } from "@/lib/courseMapper/storage";
 import { getDemoUserId } from "@/lib/courseMapper/demoSession";
+import { upsertStudentCourse } from "@/lib/studentCourses";
 import type { CourseInput, CourseMap, MappedRole } from "@/lib/courseMapper/types";
 import { toast } from "@/hooks/use-toast";
 
@@ -40,6 +41,16 @@ type DemoRow = {
 type RecentRow = DemoRow & {
   course_input_id?: string | null;
   course_inputs?: CourseInput | CourseInput[] | null;
+};
+
+type SavedCourseIds = {
+  courseInputId: string | null;
+  courseMapId: string | null;
+};
+
+type PendingDuplicate = {
+  input: CourseInput;
+  journey?: CourseJourneyMetadata | null;
 };
 
 const loadDemoRecent = (): DemoRow[] => {
@@ -125,7 +136,8 @@ const CourseMapper = () => {
   const [recent, setRecent] = useState<any[]>([]);
   const [selectedInput, setSelectedInput] = useState<CourseInput | null>(null);
   const [selectedInputSignature, setSelectedInputSignature] = useState<string | null>(null);
-  const [pendingDuplicateInput, setPendingDuplicateInput] = useState<CourseInput | null>(null);
+  const [currentSavedIds, setCurrentSavedIds] = useState<SavedCourseIds | null>(null);
+  const [pendingDuplicate, setPendingDuplicate] = useState<PendingDuplicate | null>(null);
   const [connected, setConnected] = useState<boolean>(true);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [lastError, setLastError] = useState<string | null>(null);
@@ -163,8 +175,59 @@ const CourseMapper = () => {
     }
   };
 
-  const handleSubmit = async (input: CourseInput) => {
+  const attachJourneyToSavedMap = async (
+    input: CourseInput,
+    journey: CourseJourneyMetadata,
+    ids: SavedCourseIds,
+  ) => {
+    if (!ids.courseInputId || !ids.courseMapId) {
+      toast({
+        title: "Save a course map first",
+        description: "Journey attachment requires a saved course map. Generate and save this map before adding it to your journey.",
+      });
+      return false;
+    }
+
+    try {
+      await upsertStudentCourse(effectiveUserId, {
+        university: input.university,
+        program: input.program,
+        catalogue_course_code: journey.catalogue_course_code ?? null,
+        course_code: input.course_code || input.course_name,
+        course_name: input.course_name,
+        academic_year: journey.academic_year ?? null,
+        term: journey.term ?? null,
+        course_status: journey.course_status,
+        course_source: journey.course_source ?? null,
+        selected_from_catalogue: journey.selected_from_catalogue ?? false,
+        course_input_id: ids.courseInputId,
+        latest_course_map_id: ids.courseMapId,
+      });
+      toast({
+        title: "Added to journey",
+        description: "This saved course map is now attached to your student journey.",
+      });
+      return true;
+    } catch (e: any) {
+      const msg = e?.message ?? "Unknown student journey save error";
+      // eslint-disable-next-line no-console
+      console.error("[CourseMapper] student_courses upsert failed:", e);
+      toast({
+        title: "Course map saved, but journey update failed.",
+        description: msg,
+        variant: "destructive",
+      });
+      return false;
+    }
+  };
+
+  const handleSubmit = async (input: CourseInput, journey?: CourseJourneyMetadata | null) => {
     if (selectedInputSignature && courseInputSignature(input) === selectedInputSignature) {
+      if (journey) {
+        await attachJourneyToSavedMap(input, journey, currentSavedIds ?? { courseInputId: null, courseMapId: null });
+        return;
+      }
+
       toast({
         title: "No changes detected",
         description: "Edit the course details to update this map, or click New Course to start fresh.",
@@ -178,14 +241,14 @@ const CourseMapper = () => {
       : false;
 
     if (existingCourse) {
-      setPendingDuplicateInput(input);
+      setPendingDuplicate({ input, journey });
       return;
     }
 
-    await generateAndSave(input);
+    await generateAndSave(input, journey);
   };
 
-  const generateAndSave = async (input: CourseInput) => {
+  const generateAndSave = async (input: CourseInput, journey?: CourseJourneyMetadata | null) => {
     setLoading(true);
     try {
       const map = generateMockCourseMap(input);
@@ -196,13 +259,18 @@ const CourseMapper = () => {
       try {
         const inputRow = await saveCourseInput(effectiveUserId, input);
         const mapRow = await saveCourseMap(effectiveUserId, inputRow.id, map);
+        const savedIds = { courseInputId: inputRow.id, courseMapId: mapRow.id };
         // Only treat as success if both inserts returned rows
         setResultId(mapRow.id);
+        setCurrentSavedIds(savedIds);
         setConnected(true);
         setSaveStatus("ok");
         setLastError(null);
         setSelectedInputSignature(courseInputSignature(input));
         await refresh(effectiveUserId);
+        if (journey) {
+          await attachJourneyToSavedMap(input, journey, savedIds);
+        }
         toast({
           title: "Saved to Supabase",
           description: `course_inputs ${inputRow.id.slice(0, 8)}… / course_maps ${mapRow.id.slice(0, 8)}…`,
@@ -214,6 +282,7 @@ const CourseMapper = () => {
         setSaveStatus("error");
         setLastError(msg);
         setResultId(null);
+        setCurrentSavedIds(null);
         // Local fallback so the user still sees their recent maps list updated
         const demoRow: DemoRow = {
           id: `demo-${Date.now()}`,
@@ -243,10 +312,10 @@ const CourseMapper = () => {
   };
 
   const updateDuplicateCourseMap = () => {
-    const input = pendingDuplicateInput;
-    setPendingDuplicateInput(null);
-    if (input) {
-      void generateAndSave(input);
+    const pending = pendingDuplicate;
+    setPendingDuplicate(null);
+    if (pending) {
+      void generateAndSave(pending.input, pending.journey);
     }
   };
 
@@ -265,7 +334,12 @@ const CourseMapper = () => {
       missing_skills: row.missing_skills || [],
       next_steps: row.next_steps || [],
     });
-    setResultId(typeof row.id === "string" && row.id.startsWith("demo-") ? null : row.id);
+    const courseMapId = typeof row.id === "string" && row.id.startsWith("demo-") ? null : row.id;
+    setResultId(courseMapId);
+    setCurrentSavedIds({
+      courseInputId: row.course_input_id ?? null,
+      courseMapId,
+    });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -274,6 +348,7 @@ const CourseMapper = () => {
     setSelectedInputSignature(null);
     setResult(null);
     setResultId(null);
+    setCurrentSavedIds(null);
     setSaveStatus("idle");
     setLastError(null);
   };
@@ -321,7 +396,7 @@ const CourseMapper = () => {
         )}
       </main>
 
-      <AlertDialog open={!!pendingDuplicateInput} onOpenChange={(open) => !open && setPendingDuplicateInput(null)}>
+      <AlertDialog open={!!pendingDuplicate} onOpenChange={(open) => !open && setPendingDuplicate(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Update existing course map?</AlertDialogTitle>
@@ -330,7 +405,7 @@ const CourseMapper = () => {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setPendingDuplicateInput(null)}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel onClick={() => setPendingDuplicate(null)}>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={updateDuplicateCourseMap}>Update course map</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

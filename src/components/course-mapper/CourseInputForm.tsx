@@ -5,8 +5,17 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { searchCourses, type PublicCatalogueCourse } from "@/lib/catalogue";
 import type { CourseInput } from "@/lib/courseMapper/types";
+import type { StudentCourseSource, StudentCourseStatus, StudentCourseTerm } from "@/lib/studentCourses";
 
 const schema = z.object({
   university: z.string().trim().max(200).optional().default(""),
@@ -21,7 +30,7 @@ const schema = z.object({
 
 interface Props {
   loading: boolean;
-  onSubmit: (input: CourseInput) => void;
+  onSubmit: (input: CourseInput, journey?: CourseJourneyMetadata | null) => void;
   initialInput?: CourseInput | null;
   onNewCourse?: () => void;
 }
@@ -36,6 +45,22 @@ const emptyForm = {
   syllabus: "",
   career_interests: "",
 };
+
+const emptyJourneyForm = {
+  academic_year: "",
+  term: "",
+  course_status: "",
+  course_source: "",
+};
+
+export interface CourseJourneyMetadata {
+  academic_year?: string | null;
+  term?: StudentCourseTerm | null;
+  course_status: StudentCourseStatus;
+  course_source?: StudentCourseSource | null;
+  selected_from_catalogue?: boolean;
+  catalogue_course_code?: string | null;
+}
 
 const inputToForm = (input: CourseInput) => ({
   university: input.university || "",
@@ -84,6 +109,8 @@ export const CourseInputForm = ({ loading, onSubmit, initialInput, onNewCourse }
   const [catalogueQuery, setCatalogueQuery] = useState("");
   const [lastCatalogueApplied, setLastCatalogueApplied] = useState<LastCatalogueApplied>({});
   const [selectedCatalogueCourse, setSelectedCatalogueCourse] = useState<PublicCatalogueCourse | null>(null);
+  const [addToJourney, setAddToJourney] = useState(false);
+  const [journeyForm, setJourneyForm] = useState(emptyJourneyForm);
 
   const catalogueResults = useMemo(
     () => (catalogueQuery.trim() ? searchCourses(catalogueQuery).slice(0, 6) : []),
@@ -96,11 +123,16 @@ export const CourseInputForm = ({ loading, onSubmit, initialInput, onNewCourse }
       setErrors({});
       setLastCatalogueApplied({});
       setSelectedCatalogueCourse(null);
+      setAddToJourney(false);
+      setJourneyForm(emptyJourneyForm);
     }
   }, [initialInput]);
 
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  const setJourney = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setJourneyForm((f) => ({ ...f, [k]: e.target.value }));
 
   const applyCatalogueCourse = (course: PublicCatalogueCourse) => {
     const catalogueProgram = course.department || course.faculty || null;
@@ -140,9 +172,15 @@ export const CourseInputForm = ({ loading, onSubmit, initialInput, onNewCourse }
       setErrors(errs);
       return;
     }
+
+    if (addToJourney && !journeyForm.course_status) {
+      setErrors({ journey: "Choose a course status before adding this course to your journey." });
+      return;
+    }
+
     setErrors({});
     const v = parsed.data;
-    onSubmit({
+    const input = {
       university: v.university,
       program: v.program,
       year_of_study: v.year_of_study,
@@ -153,7 +191,20 @@ export const CourseInputForm = ({ loading, onSubmit, initialInput, onNewCourse }
       career_interests: v.career_interests
         ? v.career_interests.split(",").map((s) => s.trim()).filter(Boolean)
         : [],
-    });
+    };
+
+    const journey: CourseJourneyMetadata | null = addToJourney
+      ? {
+          academic_year: journeyForm.academic_year.trim() || null,
+          term: (journeyForm.term || null) as StudentCourseTerm | null,
+          course_status: journeyForm.course_status as StudentCourseStatus,
+          course_source: (journeyForm.course_source || null) as StudentCourseSource | null,
+          selected_from_catalogue: Boolean(selectedCatalogueCourse),
+          catalogue_course_code: selectedCatalogueCourse?.course_code ?? null,
+        }
+      : null;
+
+    onSubmit(input, journey);
   };
 
   const startNewCourse = () => {
@@ -162,6 +213,8 @@ export const CourseInputForm = ({ loading, onSubmit, initialInput, onNewCourse }
     setCatalogueQuery("");
     setLastCatalogueApplied({});
     setSelectedCatalogueCourse(null);
+    setAddToJourney(false);
+    setJourneyForm(emptyJourneyForm);
     onNewCourse?.();
   };
 
@@ -285,6 +338,92 @@ export const CourseInputForm = ({ loading, onSubmit, initialInput, onNewCourse }
         <div className="md:col-span-2">
           <Label htmlFor="ci">Career interests (comma separated, optional)</Label>
           <Input id="ci" value={form.career_interests} onChange={set("career_interests")} placeholder="e.g. data, product, security" />
+        </div>
+        <div className="md:col-span-2 rounded-md border border-border bg-muted/30 p-4">
+          <div className="flex items-center gap-2">
+            <Checkbox
+              id="add-to-journey"
+              checked={addToJourney}
+              onCheckedChange={(checked) => {
+                const enabled = checked === true;
+                setAddToJourney(enabled);
+                if (!enabled) {
+                  setJourneyForm(emptyJourneyForm);
+                  setErrors((current) => {
+                    const { journey, ...rest } = current;
+                    return rest;
+                  });
+                }
+              }}
+            />
+            <Label htmlFor="add-to-journey" className="cursor-pointer">
+              Add this course to my journey
+            </Label>
+          </div>
+          {addToJourney && (
+            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <Label htmlFor="course-status">Course status *</Label>
+                <Select
+                  value={journeyForm.course_status}
+                  onValueChange={(value) => setJourneyForm((f) => ({ ...f, course_status: value }))}
+                >
+                  <SelectTrigger id="course-status">
+                    <SelectValue placeholder="Choose a status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Completed">Completed</SelectItem>
+                    <SelectItem value="Current">Current</SelectItem>
+                    <SelectItem value="Planned">Planned</SelectItem>
+                    <SelectItem value="Exploring">Exploring</SelectItem>
+                  </SelectContent>
+                </Select>
+                {errors.journey && <p className="text-xs text-destructive mt-1">{errors.journey}</p>}
+              </div>
+              <div>
+                <Label htmlFor="academic-year">Academic year</Label>
+                <Input
+                  id="academic-year"
+                  value={journeyForm.academic_year}
+                  onChange={setJourney("academic_year")}
+                  placeholder="e.g. 2025-2026"
+                />
+              </div>
+              <div>
+                <Label htmlFor="journey-term">Term</Label>
+                <Select
+                  value={journeyForm.term}
+                  onValueChange={(value) => setJourneyForm((f) => ({ ...f, term: value }))}
+                >
+                  <SelectTrigger id="journey-term">
+                    <SelectValue placeholder="Optional" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Fall">Fall</SelectItem>
+                    <SelectItem value="Winter">Winter</SelectItem>
+                    <SelectItem value="Spring">Spring</SelectItem>
+                    <SelectItem value="Summer">Summer</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="course-source">Course source</Label>
+                <Select
+                  value={journeyForm.course_source}
+                  onValueChange={(value) => setJourneyForm((f) => ({ ...f, course_source: value }))}
+                >
+                  <SelectTrigger id="course-source">
+                    <SelectValue placeholder="Optional" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Required">Required</SelectItem>
+                    <SelectItem value="Elective">Elective</SelectItem>
+                    <SelectItem value="Added by student">Added by student</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          )}
         </div>
         <div className="md:col-span-2 flex flex-col gap-2 sm:flex-row">
           <Button type="submit" disabled={loading} className="w-full md:w-auto">
