@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +22,9 @@ import {
   Target,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { getDemoUserId } from "@/lib/courseMapper/demoSession";
+import { loadRecentMaps } from "@/lib/courseMapper/storage";
+import type { CourseInput, MappedRole } from "@/lib/courseMapper/types";
 
 type CourseStatus = "completed" | "current" | "planned";
 type CourseSource = "required" | "elective" | "manual";
@@ -73,6 +76,26 @@ interface ProjectSuggestion {
   outcome: string;
 }
 
+interface SavedCourseMapRow {
+  id: string;
+  summary?: string | null;
+  created_at: string;
+  skills?: string[] | null;
+  roles?: MappedRole[] | null;
+  missing_skills?: string[] | null;
+  course_inputs?: CourseInput | CourseInput[] | null;
+}
+
+interface SavedCourseEvidence {
+  id: string;
+  code: string;
+  name: string;
+  evidence: string[];
+  roles: MappedRole[];
+  missingSkills: string[];
+  createdAt: string;
+}
+
 const statusStyle: Record<CourseStatus, string> = {
   completed: "bg-primary text-primary-foreground",
   current: "bg-secondary text-secondary-foreground",
@@ -101,6 +124,338 @@ const evidenceStateVariant = (
 
 const DEFAULT_VISIBLE_COURSES = 4;
 const DEFAULT_VISIBLE_SKILLS = 4;
+
+const normalizeIdentityPart = (value?: string | number | null) =>
+  String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+
+const uniqueItems = (items: string[]) => Array.from(new Set(items.filter(Boolean)));
+
+const matchingEvidence = (course: SavedCourseEvidence, phrases: string[]) => {
+  const normalizedPhrases = phrases.map(normalizeIdentityPart);
+  return course.evidence.filter((skill) => normalizedPhrases.includes(normalizeIdentityPart(skill)));
+};
+
+const hasAnyEvidencePhrase = (course: SavedCourseEvidence, phrases: string[]) =>
+  matchingEvidence(course, phrases).length > 0;
+
+const getSavedCourseInput = (row: SavedCourseMapRow): CourseInput | null => {
+  const input = Array.isArray(row.course_inputs) ? row.course_inputs[0] : row.course_inputs;
+  if (!input) return null;
+
+  return {
+    university: input.university || "",
+    program: input.program || "",
+    year_of_study: Number(input.year_of_study || 1),
+    course_code: input.course_code || "",
+    course_name: input.course_name || "",
+    course_description: input.course_description || "",
+    syllabus: input.syllabus || "",
+    career_interests: Array.isArray(input.career_interests) ? input.career_interests : [],
+  };
+};
+
+const savedCourseIdentity = (row: SavedCourseMapRow) => {
+  const input = getSavedCourseInput(row);
+  if (!input) return `map:${row.id}`;
+
+  const university = normalizeIdentityPart(input.university);
+  const program = normalizeIdentityPart(input.program);
+  const courseCode = normalizeIdentityPart(input.course_code);
+  const courseName = normalizeIdentityPart(input.course_name);
+
+  if (courseCode) return `${university}|${program}|code:${courseCode}`;
+  return `${university}|${program}|name:${courseName}`;
+};
+
+const dedupeSavedCourseMaps = (rows: SavedCourseMapRow[]) => {
+  const seen = new Set<string>();
+  const uniqueRows: SavedCourseMapRow[] = [];
+
+  rows.forEach((row) => {
+    const key = savedCourseIdentity(row);
+    if (seen.has(key)) return;
+
+    seen.add(key);
+    uniqueRows.push(row);
+  });
+
+  return uniqueRows;
+};
+
+const savedRowsToCourseEvidence = (rows: SavedCourseMapRow[]): SavedCourseEvidence[] =>
+  rows.map((row) => {
+    const input = getSavedCourseInput(row);
+    return {
+      id: row.id,
+      code: input?.course_code || "Saved course",
+      name: input?.course_name || row.summary || "Saved course map",
+      evidence: uniqueItems(row.skills || []),
+      roles: Array.isArray(row.roles) ? row.roles : [],
+      missingSkills: uniqueItems(row.missing_skills || []),
+      createdAt: row.created_at,
+    };
+  });
+
+const SYSTEM_SKILL_PHRASES = [
+  "C Programming",
+  "Programming",
+  "Software Development",
+  "Memory Management",
+  "Pointers",
+  "Debugging",
+  "Testing",
+  "Modular Programming",
+  "Version Control",
+  "Command-Line Development",
+  "Software Tools",
+  "Data Structures",
+];
+
+const BEHAVIOR_SKILL_PHRASES = [
+  "Human Behavior",
+  "Cognition",
+  "Memory",
+  "Learning",
+  "Perception",
+  "Motivation",
+  "Emotion",
+  "Social Behavior",
+  "Behavioral Interpretation",
+  "Psychological Experiments",
+  "Personality",
+  "Development",
+  "Research Methods",
+  "User Research",
+];
+
+const DATA_SKILL_PHRASES = [
+  "Statistics",
+  "Statistical Analysis",
+  "Regression",
+  "SQL",
+  "Data Analysis",
+  "Data Visualization",
+  "Dataset",
+  "Dataset Analysis",
+  "Database",
+  "Databases",
+  "Data Modeling",
+  "Query Design",
+  "R",
+  "Excel",
+];
+
+const BUSINESS_SKILL_PHRASES = [
+  "Business",
+  "Economics",
+  "Market Analysis",
+  "Market Data",
+  "Pricing Analysis",
+  "Strategy",
+  "Decision Modeling",
+  "Incentives",
+  "Competitive Analysis",
+  "Market Sizing",
+];
+
+const PRODUCT_SKILL_PHRASES = [
+  "Human Behavior",
+  "User Research",
+  "Problem Solving",
+  "Programming",
+  "C Programming",
+  "Prototype Evaluation",
+  "Usability Testing",
+  "User Observation",
+];
+
+const CYBER_FOUNDATION_SKILL_PHRASES = [
+  "C Programming",
+  "Memory Management",
+  "Pointers",
+  "Debugging",
+  "Testing",
+  "Command-Line Development",
+  "Software Tools",
+];
+
+const pathwayDefinitions = [
+  {
+    cluster: "Software & Systems",
+    skillPhrases: SYSTEM_SKILL_PHRASES,
+    rolePhrases: ["Software Engineer", "Systems Programmer", "Embedded Software Developer"],
+    missingFallback: ["Applied implementation artifact", "Versioned portfolio project", "Technical debugging write-up"],
+  },
+  {
+    cluster: "Data & Insights",
+    skillPhrases: DATA_SKILL_PHRASES,
+    rolePhrases: [],
+    missingFallback: ["Dataset analysis", "Data storytelling", "Dashboard or written insight artifact"],
+  },
+  {
+    cluster: "Human Behavior & Research",
+    skillPhrases: BEHAVIOR_SKILL_PHRASES,
+    rolePhrases: ["UX Researcher", "Behavioral Research Assistant", "Market Research Analyst", "Consumer Insights Analyst", "HR / People Analytics"],
+    missingFallback: ["Survey design", "User observation protocol", "Behavioral case study"],
+  },
+  {
+    cluster: "Product & Innovation",
+    skillPhrases: PRODUCT_SKILL_PHRASES,
+    rolePhrases: [],
+    missingFallback: ["User interviews", "Product requirements", "Prototype testing", "User needs analysis"],
+    useSavedMissingSkills: false,
+  },
+  {
+    cluster: "Business & Strategy",
+    skillPhrases: BUSINESS_SKILL_PHRASES,
+    rolePhrases: [],
+    missingFallback: ["Market sizing", "Competitive analysis", "Decision memo"],
+  },
+  {
+    cluster: "Cybersecurity & Risk",
+    skillPhrases: CYBER_FOUNDATION_SKILL_PHRASES,
+    rolePhrases: ["Cybersecurity Analyst"],
+    missingFallback: ["Networks", "Threat modeling", "Secure coding review", "Risk assessment"],
+    level: "Supports exploration" as const,
+    useSavedMissingSkills: false,
+  },
+];
+
+const buildSavedPathwaySignals = (courses: SavedCourseEvidence[]): PathwaySignal[] => {
+  const allMissing = uniqueItems(courses.flatMap((course) => course.missingSkills));
+  const signals = pathwayDefinitions
+    .map((definition) => {
+      const matchedCourses = courses.filter((course) => {
+        const normalizedRoles = course.roles.map((role) => normalizeIdentityPart(role.role));
+        const normalizedRolePhrases = definition.rolePhrases.map(normalizeIdentityPart);
+        return (
+          hasAnyEvidencePhrase(course, definition.skillPhrases) ||
+          normalizedRoles.some((role) => normalizedRolePhrases.includes(role))
+        );
+      });
+
+      if (matchedCourses.length === 0) return null;
+
+      const evidence = uniqueItems(matchedCourses.flatMap((course) => matchingEvidence(course, definition.skillPhrases))).slice(0, 6);
+      const evidenceCourses = matchedCourses.map((course) => course.code).filter(Boolean);
+      const missingSkills = uniqueItems([
+        ...(definition.useSavedMissingSkills === false ? [] : matchedCourses.flatMap((course) => course.missingSkills)),
+        ...definition.missingFallback,
+      ]).slice(0, 4);
+      const level: PathwaySignal["level"] = definition.level ?? (matchedCourses.length > 1 ? "Foundation evidence" : "Emerging signal");
+
+      return {
+        cluster: definition.cluster,
+        level,
+        evidenceStatus: [
+          { label: "Saved course evidence", state: matchedCourses.length > 1 ? "Present" : "Emerging" },
+          { label: "Foundation evidence", state: evidence.length >= 4 ? "Strong" : "Emerging" },
+          { label: "Applied project proof", state: "Needed" },
+          { label: "Transcript status", state: "Not connected yet" },
+        ],
+        evidenceCourses,
+        evidence,
+        missingSkills,
+        note: `Saved course evidence supports exploration toward ${definition.cluster}. This is foundation evidence from course maps, not a confirmed transcript or guaranteed career match.`,
+      } satisfies PathwaySignal;
+    })
+    .filter((signal): signal is PathwaySignal => Boolean(signal));
+
+  if (signals.length > 0) return signals;
+
+  return [
+    {
+      cluster: "Saved Course Evidence",
+      level: "Supports exploration",
+      evidenceStatus: [
+        { label: "Saved course evidence", state: "Present" },
+        { label: "Foundation evidence", state: "Emerging" },
+        { label: "Applied project proof", state: "Needed" },
+        { label: "Transcript status", state: "Not connected yet" },
+      ],
+      evidenceCourses: courses.map((course) => course.code),
+      evidence: uniqueItems(courses.flatMap((course) => course.evidence)).slice(0, 6),
+      missingSkills: uniqueItems([...allMissing, "Applied project artifact", "Reflection on course evidence"]).slice(0, 4),
+      note: "Saved course evidence supports exploration toward future pathway signals. This is foundation evidence from course maps, not a confirmed transcript or guaranteed career match.",
+    },
+  ];
+};
+
+const buildSavedProjectSuggestions = (courses: SavedCourseEvidence[]): ProjectSuggestion[] => {
+  const savedCourseCodes = courses.map((course) => course.code).filter(Boolean);
+  const allSkills = uniqueItems(courses.flatMap((course) => course.evidence));
+  const allMissing = uniqueItems(courses.flatMap((course) => course.missingSkills));
+  const projects: ProjectSuggestion[] = [];
+  const systemsCourses = courses.filter((course) => hasAnyEvidencePhrase(course, SYSTEM_SKILL_PHRASES));
+  const behaviorCourses = courses.filter((course) => hasAnyEvidencePhrase(course, BEHAVIOR_SKILL_PHRASES));
+  const dataCourses = courses.filter((course) => hasAnyEvidencePhrase(course, DATA_SKILL_PHRASES));
+
+  if (systemsCourses.length > 0) {
+    projects.push({
+      title: "Saved Evidence Systems Portfolio Artifact",
+      pathway: "Software & Systems",
+      evidence: uniqueItems([
+        ...systemsCourses.map((course) => course.code),
+        ...systemsCourses.flatMap((course) => matchingEvidence(course, SYSTEM_SKILL_PHRASES)),
+      ]).slice(0, 5),
+      builds: ["Applied debugging evidence", "Versioned portfolio artifact", "Technical reflection"],
+      outcome: "Create a small implementation or debugging artifact that connects directly to saved course evidence, not a confirmed transcript.",
+    });
+  }
+
+  if (behaviorCourses.length > 0) {
+    projects.push({
+      title: "Saved Evidence Behavioral Observation Brief",
+      pathway: "Human Behavior & Research",
+      evidence: uniqueItems([
+        ...behaviorCourses.map((course) => course.code),
+        ...behaviorCourses.flatMap((course) => matchingEvidence(course, BEHAVIOR_SKILL_PHRASES)),
+      ]).slice(0, 5),
+      builds: ["Observation protocol", "Behavioral interpretation", "Research reflection"],
+      outcome: "Write a brief observation or UX research note that uses saved course evidence to support exploration toward behavioral research.",
+    });
+  }
+
+  if (systemsCourses.length > 0 && behaviorCourses.length > 0) {
+    projects.push({
+      title: "Saved Evidence Product Discovery Brief",
+      pathway: "Product & Innovation",
+      evidence: uniqueItems([
+        ...systemsCourses.map((course) => course.code),
+        ...behaviorCourses.map((course) => course.code),
+        ...systemsCourses.flatMap((course) => matchingEvidence(course, ["C Programming", "Programming"])),
+        ...behaviorCourses.flatMap((course) => matchingEvidence(course, ["Human Behavior", "Cognition"])),
+      ]).slice(0, 6),
+      builds: ["Product requirements", "User needs analysis", "Prototype testing plan"],
+      outcome: "Use saved programming foundation and human behavior foundation to define a small student-facing product idea, identify user needs, and outline a lightweight prototype test. This supports exploration toward product work and is not a confirmed transcript.",
+    });
+  }
+
+  if (dataCourses.length > 0) {
+    projects.push({
+      title: "Saved Evidence Data Analysis Example Project",
+      pathway: "Data & Insights",
+      evidence: uniqueItems([
+        ...dataCourses.map((course) => course.code),
+        ...dataCourses.flatMap((course) => matchingEvidence(course, DATA_SKILL_PHRASES)),
+      ]).slice(0, 5),
+      builds: ["Example project idea", "Applied analysis evidence", "Data storytelling"],
+      outcome: "Create an example analysis artifact only if saved course evidence includes data, statistics, SQL, or database skills.",
+    });
+  }
+
+  if (projects.length > 0) return projects;
+
+  return [
+    {
+      title: "Saved Course Evidence Project",
+      pathway: "Example project idea",
+      evidence: uniqueItems([...savedCourseCodes, ...allSkills]).slice(0, 5),
+      builds: uniqueItems(["Example project idea", ...allMissing, "Applied reflection"]).slice(0, 4),
+      outcome: "Turn one saved course map into a small artifact that documents what the saved course evidence supports and what skills still need strengthening.",
+    },
+  ];
+};
 
 const courseJourney: SemesterBlock[] = [
   {
@@ -345,7 +700,38 @@ const CareerPlanner = () => {
   const [expandedSemesters, setExpandedSemesters] = useState<Record<number, boolean>>({});
   const [expandedCourseSkills, setExpandedCourseSkills] = useState<Record<string, boolean>>({});
   const [expandedPathways, setExpandedPathways] = useState<Record<string, boolean>>({});
+  const [savedCourseMaps, setSavedCourseMaps] = useState<SavedCourseMapRow[]>([]);
   const selectedWhatIf = whatIfCourses.find((course) => course.id === selectedWhatIfId) ?? whatIfCourses[0];
+  const savedCourseEvidence = savedRowsToCourseEvidence(savedCourseMaps);
+  const hasSavedCourseEvidence = savedCourseEvidence.length > 0;
+  const displayedPathwaySignals = hasSavedCourseEvidence ? buildSavedPathwaySignals(savedCourseEvidence) : pathwaySignals;
+  const displayedProjects = hasSavedCourseEvidence ? buildSavedProjectSuggestions(savedCourseEvidence) : nextBestProjects;
+
+  useEffect(() => {
+    let active = true;
+
+    const loadSavedMaps = async () => {
+      try {
+        const rows = await loadRecentMaps(getDemoUserId(), 50);
+        if (active) {
+          setSavedCourseMaps(dedupeSavedCourseMaps(rows as SavedCourseMapRow[]));
+        }
+      } catch (error) {
+        // Keep the mock planner fallback if saved maps cannot be loaded in demo mode.
+        // eslint-disable-next-line no-console
+        console.error("[CareerPlanner] Could not load saved Course Mapper results:", error);
+        if (active) {
+          setSavedCourseMaps([]);
+        }
+      }
+    };
+
+    loadSavedMaps();
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const toggleSemester = (semesterId: number) => {
     setExpandedSemesters((current) => ({
@@ -401,7 +787,9 @@ const CareerPlanner = () => {
               <h2 className="text-3xl font-bold text-foreground">Course Journey Intelligence</h2>
             </div>
             <p className="text-muted-foreground max-w-3xl">
-              See how completed, current, and planned courses combine into cautious pathway signals, missing skills, and applied project opportunities.
+              {hasSavedCourseEvidence
+                ? "See how saved course evidence from Course Mapper supports exploration toward cautious pathway signals, missing skills, and applied project opportunities."
+                : "See how completed, current, and planned courses combine into cautious pathway signals, missing skills, and applied project opportunities."}
             </p>
           </div>
           <Link to="/course-mapper">
@@ -416,94 +804,166 @@ const CareerPlanner = () => {
             <BookOpen className="w-5 h-5 text-primary" />
             <h3 className="text-xl font-semibold text-foreground">My Course Journey</h3>
           </div>
-          <div className="mb-4 grid grid-cols-1 gap-2 rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground md:grid-cols-3">
-            <p><span className="font-medium text-foreground">Required</span> = part of program plan</p>
-            <p><span className="font-medium text-foreground">Elective</span> = selected course option</p>
-            <p><span className="font-medium text-foreground">Added by student</span> = manually added for exploration</p>
-          </div>
-          <div className="space-y-5">
-            {courseJourney.map((semester, idx) => {
-              const isExpanded = Boolean(expandedSemesters[semester.id]);
-              const hiddenCourseCount = Math.max(semester.courses.length - DEFAULT_VISIBLE_COURSES, 0);
-              const visibleCourses = isExpanded
-                ? semester.courses
-                : semester.courses.slice(0, DEFAULT_VISIBLE_COURSES);
-
-              return (
-                <div key={semester.id} className="relative pl-10">
-                  {idx !== courseJourney.length - 1 && <div className="absolute left-4 top-10 h-full w-px bg-border" />}
-                  <div className={`absolute left-0 top-1 rounded-full p-2 ${statusStyle[semester.status]}`}>
-                    {semester.status === "completed" ? <CheckCircle2 className="w-4 h-4" /> : <Circle className="w-4 h-4" />}
+          {hasSavedCourseEvidence ? (
+            <div className="space-y-4">
+              <div className="rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
+                <p>
+                  <span className="font-medium text-foreground">Demo mode:</span> saved course maps are used as course evidence. Semester and completion status will connect to real student records later. This is not a confirmed transcript.
+                </p>
+              </div>
+              <Card className="p-5 shadow-[var(--shadow-card)]">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between mb-4">
+                  <div>
+                    <h4 className="text-lg font-semibold text-foreground">Saved from Course Mapper</h4>
+                    <p className="text-sm text-muted-foreground">
+                      Saved course evidence from single-course maps. These are not completed, current, or planned transcript courses.
+                    </p>
                   </div>
-                  <Card className="p-5 shadow-[var(--shadow-card)]">
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-4">
-                      <div>
-                        <h4 className="text-lg font-semibold text-foreground">{semester.name}</h4>
-                        <p className="text-sm text-muted-foreground capitalize">
-                          {semester.status} courses · {semester.courses.length} total
-                        </p>
-                      </div>
-                      <Badge variant={semester.status === "completed" ? "default" : semester.status === "current" ? "secondary" : "outline"}>
-                        {semester.status}
-                      </Badge>
-                    </div>
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                      {visibleCourses.map((course) => {
-                        const visibleSkills = course.evidence.slice(0, DEFAULT_VISIBLE_SKILLS);
-                        const hiddenSkillCount = Math.max(course.evidence.length - DEFAULT_VISIBLE_SKILLS, 0);
-
-                        return (
-                          <div key={course.code} className="rounded-md border border-border bg-background p-3">
-                            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between mb-2">
-                              <div>
-                                <p className="text-sm font-semibold text-foreground">{course.code}</p>
-                                <p className="text-sm text-muted-foreground leading-snug">{course.name}</p>
-                              </div>
-                              <Badge variant={sourceVariant[course.source]} className="w-fit">
-                                {sourceLabel[course.source]}
-                              </Badge>
-                            </div>
-                            <div className="flex flex-wrap gap-1.5">
-                              {(expandedCourseSkills[course.code] ? course.evidence : visibleSkills).map((skill) => (
-                                <Badge key={skill} variant="outline" className="text-xs">
-                                  {skill}
-                                </Badge>
-                              ))}
-                              {hiddenSkillCount > 0 && !expandedCourseSkills[course.code] && (
-                                <button
-                                  type="button"
-                                  onClick={() => toggleCourseSkills(course.code)}
-                                  className="inline-flex items-center rounded-full border border-border px-2.5 py-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-                                >
-                                  +{hiddenSkillCount} more
-                                </button>
-                              )}
-                              {hiddenSkillCount > 0 && expandedCourseSkills[course.code] && (
-                                <button
-                                  type="button"
-                                  onClick={() => toggleCourseSkills(course.code)}
-                                  className="inline-flex items-center rounded-full border border-border px-2.5 py-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-                                >
-                                  Show fewer
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    {hiddenCourseCount > 0 && (
-                      <div className="mt-4 flex justify-center sm:justify-start">
-                        <Button variant="outline" size="sm" onClick={() => toggleSemester(semester.id)}>
-                          {isExpanded ? "Collapse" : `View all courses (+${hiddenCourseCount})`}
-                        </Button>
-                      </div>
-                    )}
-                  </Card>
+                  <Badge variant="outline">not a confirmed transcript</Badge>
                 </div>
-              );
-            })}
-          </div>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                  {savedCourseEvidence.map((course) => {
+                    const courseKey = `saved-${course.id}`;
+                    const visibleSkills = course.evidence.slice(0, DEFAULT_VISIBLE_SKILLS);
+                    const hiddenSkillCount = Math.max(course.evidence.length - DEFAULT_VISIBLE_SKILLS, 0);
+
+                    return (
+                      <div key={course.id} className="rounded-md border border-border bg-background p-3">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between mb-2">
+                          <div>
+                            <p className="text-sm font-semibold text-foreground">{course.code}</p>
+                            <p className="text-sm text-muted-foreground leading-snug">{course.name}</p>
+                            <p className="text-xs text-muted-foreground mt-1">
+                              Saved {new Date(course.createdAt).toLocaleDateString()}
+                            </p>
+                          </div>
+                          <Badge variant="outline" className="w-fit">
+                            Saved course map
+                          </Badge>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(expandedCourseSkills[courseKey] ? course.evidence : visibleSkills).map((skill) => (
+                            <Badge key={skill} variant="outline" className="text-xs">
+                              {skill}
+                            </Badge>
+                          ))}
+                          {hiddenSkillCount > 0 && !expandedCourseSkills[courseKey] && (
+                            <button
+                              type="button"
+                              onClick={() => toggleCourseSkills(courseKey)}
+                              className="inline-flex items-center rounded-full border border-border px-2.5 py-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                            >
+                              +{hiddenSkillCount} more
+                            </button>
+                          )}
+                          {hiddenSkillCount > 0 && expandedCourseSkills[courseKey] && (
+                            <button
+                              type="button"
+                              onClick={() => toggleCourseSkills(courseKey)}
+                              className="inline-flex items-center rounded-full border border-border px-2.5 py-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                            >
+                              Show fewer
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Card>
+            </div>
+          ) : (
+            <>
+              <div className="mb-4 grid grid-cols-1 gap-2 rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground md:grid-cols-3">
+                <p><span className="font-medium text-foreground">Required</span> = part of program plan</p>
+                <p><span className="font-medium text-foreground">Elective</span> = selected course option</p>
+                <p><span className="font-medium text-foreground">Added by student</span> = manually added for exploration</p>
+              </div>
+              <div className="space-y-5">
+                {courseJourney.map((semester, idx) => {
+                  const isExpanded = Boolean(expandedSemesters[semester.id]);
+                  const hiddenCourseCount = Math.max(semester.courses.length - DEFAULT_VISIBLE_COURSES, 0);
+                  const visibleCourses = isExpanded
+                    ? semester.courses
+                    : semester.courses.slice(0, DEFAULT_VISIBLE_COURSES);
+
+                  return (
+                    <div key={semester.id} className="relative pl-10">
+                      {idx !== courseJourney.length - 1 && <div className="absolute left-4 top-10 h-full w-px bg-border" />}
+                      <div className={`absolute left-0 top-1 rounded-full p-2 ${statusStyle[semester.status]}`}>
+                        {semester.status === "completed" ? <CheckCircle2 className="w-4 h-4" /> : <Circle className="w-4 h-4" />}
+                      </div>
+                      <Card className="p-5 shadow-[var(--shadow-card)]">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-4">
+                          <div>
+                            <h4 className="text-lg font-semibold text-foreground">{semester.name}</h4>
+                            <p className="text-sm text-muted-foreground capitalize">
+                              {semester.status} courses · {semester.courses.length} total
+                            </p>
+                          </div>
+                          <Badge variant={semester.status === "completed" ? "default" : semester.status === "current" ? "secondary" : "outline"}>
+                            {semester.status}
+                          </Badge>
+                        </div>
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                          {visibleCourses.map((course) => {
+                            const visibleSkills = course.evidence.slice(0, DEFAULT_VISIBLE_SKILLS);
+                            const hiddenSkillCount = Math.max(course.evidence.length - DEFAULT_VISIBLE_SKILLS, 0);
+
+                            return (
+                              <div key={course.code} className="rounded-md border border-border bg-background p-3">
+                                <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between mb-2">
+                                  <div>
+                                    <p className="text-sm font-semibold text-foreground">{course.code}</p>
+                                    <p className="text-sm text-muted-foreground leading-snug">{course.name}</p>
+                                  </div>
+                                  <Badge variant={sourceVariant[course.source]} className="w-fit">
+                                    {sourceLabel[course.source]}
+                                  </Badge>
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {(expandedCourseSkills[course.code] ? course.evidence : visibleSkills).map((skill) => (
+                                    <Badge key={skill} variant="outline" className="text-xs">
+                                      {skill}
+                                    </Badge>
+                                  ))}
+                                  {hiddenSkillCount > 0 && !expandedCourseSkills[course.code] && (
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleCourseSkills(course.code)}
+                                      className="inline-flex items-center rounded-full border border-border px-2.5 py-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                                    >
+                                      +{hiddenSkillCount} more
+                                    </button>
+                                  )}
+                                  {hiddenSkillCount > 0 && expandedCourseSkills[course.code] && (
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleCourseSkills(course.code)}
+                                      className="inline-flex items-center rounded-full border border-border px-2.5 py-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                                    >
+                                      Show fewer
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {hiddenCourseCount > 0 && (
+                          <div className="mt-4 flex justify-center sm:justify-start">
+                            <Button variant="outline" size="sm" onClick={() => toggleSemester(semester.id)}>
+                              {isExpanded ? "Collapse" : `View all courses (+${hiddenCourseCount})`}
+                            </Button>
+                          </div>
+                        )}
+                      </Card>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </section>
 
         <section>
@@ -515,7 +975,7 @@ const CareerPlanner = () => {
             These are evidence types, not readiness percentages.
           </p>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {pathwaySignals.map((signal) => {
+            {displayedPathwaySignals.map((signal) => {
               const isExpanded = Boolean(expandedPathways[signal.cluster]);
 
               return (
@@ -566,7 +1026,9 @@ const CareerPlanner = () => {
                       </div>
                     </div>
                     <div>
-                      <p className="text-sm font-medium text-foreground mb-2">Missing applied evidence</p>
+                      <p className="text-sm font-medium text-foreground mb-2">
+                        {hasSavedCourseEvidence ? "Missing skills to strengthen" : "Missing applied evidence"}
+                      </p>
                       <ul className="space-y-1">
                         {signal.missingSkills.map((skill) => (
                           <li key={skill} className="text-sm text-muted-foreground flex gap-2">
@@ -647,8 +1109,13 @@ const CareerPlanner = () => {
             <Target className="w-5 h-5 text-primary" />
             <h3 className="text-xl font-semibold text-foreground">Next Best Projects</h3>
           </div>
+          {hasSavedCourseEvidence && (
+            <p className="text-sm text-muted-foreground mb-4">
+              These project ideas are based on saved course evidence, not a confirmed transcript.
+            </p>
+          )}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            {nextBestProjects.map((project) => (
+            {displayedProjects.map((project) => (
               <Card key={project.title} className="p-5 shadow-[var(--shadow-card)]">
                 <Badge variant="secondary" className="mb-3">
                   {project.pathway}
