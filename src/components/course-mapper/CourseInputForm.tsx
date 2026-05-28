@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { searchCourses, type PublicCatalogueCourse } from "@/lib/catalogue";
 import type { CourseInput } from "@/lib/courseMapper/types";
 
 const schema = z.object({
@@ -47,19 +48,76 @@ const inputToForm = (input: CourseInput) => ({
   career_interests: input.career_interests?.join(", ") || "",
 });
 
+type CatalogueTrackedField = "program" | "course_name" | "course_description";
+
+type LastCatalogueApplied = Partial<Record<CatalogueTrackedField, string>>;
+
+const resolveCatalogueField = (
+  field: CatalogueTrackedField,
+  currentValue: string,
+  selectedValue: string | null,
+  previousApplied: LastCatalogueApplied,
+) => {
+  if (selectedValue !== null && selectedValue !== "") {
+    return { value: selectedValue, appliedValue: selectedValue };
+  }
+
+  if (previousApplied[field] && currentValue === previousApplied[field]) {
+    return { value: "", appliedValue: undefined };
+  }
+
+  return { value: currentValue, appliedValue: undefined };
+};
+
 export const CourseInputForm = ({ loading, onSubmit, initialInput, onNewCourse }: Props) => {
   const [form, setForm] = useState(emptyForm);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [catalogueQuery, setCatalogueQuery] = useState("");
+  const [lastCatalogueApplied, setLastCatalogueApplied] = useState<LastCatalogueApplied>({});
+
+  const catalogueResults = useMemo(
+    () => (catalogueQuery.trim() ? searchCourses(catalogueQuery).slice(0, 6) : []),
+    [catalogueQuery],
+  );
 
   useEffect(() => {
     if (initialInput) {
       setForm(inputToForm(initialInput));
       setErrors({});
+      setLastCatalogueApplied({});
     }
   }, [initialInput]);
 
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  const applyCatalogueCourse = (course: PublicCatalogueCourse) => {
+    const catalogueProgram = course.department || course.faculty || null;
+    const program = resolveCatalogueField("program", form.program, catalogueProgram, lastCatalogueApplied);
+    const courseName = resolveCatalogueField("course_name", form.course_name, course.course_name, lastCatalogueApplied);
+    const courseDescription = resolveCatalogueField(
+      "course_description",
+      form.course_description,
+      course.description,
+      lastCatalogueApplied,
+    );
+
+    setForm({
+      ...form,
+      university: course.university || form.university,
+      program: program.value,
+      course_code: course.course_code || form.course_code,
+      course_name: courseName.value,
+      course_description: courseDescription.value,
+    });
+    setLastCatalogueApplied({
+      ...(program.appliedValue ? { program: program.appliedValue } : {}),
+      ...(courseName.appliedValue ? { course_name: courseName.appliedValue } : {}),
+      ...(courseDescription.appliedValue ? { course_description: courseDescription.appliedValue } : {}),
+    });
+    setErrors({});
+    setCatalogueQuery("");
+  };
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,12 +147,43 @@ export const CourseInputForm = ({ loading, onSubmit, initialInput, onNewCourse }
   const startNewCourse = () => {
     setForm(emptyForm);
     setErrors({});
+    setCatalogueQuery("");
+    setLastCatalogueApplied({});
     onNewCourse?.();
   };
 
   return (
     <Card className="p-6 shadow-[var(--shadow-card)]">
       <form onSubmit={submit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="md:col-span-2 rounded-md border border-border bg-muted/30 p-4">
+          <Label htmlFor="catalogue-search">Search catalogue courses</Label>
+          <Input
+            id="catalogue-search"
+            value={catalogueQuery}
+            onChange={(e) => setCatalogueQuery(e.target.value)}
+            placeholder="e.g. ECE 202 or ece209a"
+            className="mt-2"
+          />
+          {catalogueResults.length > 0 && (
+            <div className="mt-3 grid gap-2">
+              {catalogueResults.map((course) => (
+                <button
+                  key={course.course_code}
+                  type="button"
+                  onClick={() => applyCatalogueCourse(course)}
+                  className="rounded-md border border-border bg-card px-3 py-2 text-left transition-colors hover:bg-accent"
+                >
+                  <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                    <span className="font-medium text-foreground">{course.course_code}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {course.course_name || "Title pending verification"}
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <div>
           <Label htmlFor="university">University</Label>
           <Input id="university" value={form.university} onChange={set("university")} placeholder="e.g. MIT" />
