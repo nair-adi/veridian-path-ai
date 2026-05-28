@@ -69,11 +69,21 @@ const resolveCatalogueField = (
   return { value: currentValue, appliedValue: undefined };
 };
 
+const hasVerifiedCatalogueDetails = (course: PublicCatalogueCourse) =>
+  Boolean(
+    course.course_name ||
+      course.units !== null ||
+      course.prerequisites_text ||
+      course.corequisites_text ||
+      course.credit_restrictions,
+  );
+
 export const CourseInputForm = ({ loading, onSubmit, initialInput, onNewCourse }: Props) => {
   const [form, setForm] = useState(emptyForm);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [catalogueQuery, setCatalogueQuery] = useState("");
   const [lastCatalogueApplied, setLastCatalogueApplied] = useState<LastCatalogueApplied>({});
+  const [selectedCatalogueCourse, setSelectedCatalogueCourse] = useState<PublicCatalogueCourse | null>(null);
 
   const catalogueResults = useMemo(
     () => (catalogueQuery.trim() ? searchCourses(catalogueQuery).slice(0, 6) : []),
@@ -85,6 +95,7 @@ export const CourseInputForm = ({ loading, onSubmit, initialInput, onNewCourse }
       setForm(inputToForm(initialInput));
       setErrors({});
       setLastCatalogueApplied({});
+      setSelectedCatalogueCourse(null);
     }
   }, [initialInput]);
 
@@ -115,6 +126,7 @@ export const CourseInputForm = ({ loading, onSubmit, initialInput, onNewCourse }
       ...(courseName.appliedValue ? { course_name: courseName.appliedValue } : {}),
       ...(courseDescription.appliedValue ? { course_description: courseDescription.appliedValue } : {}),
     });
+    setSelectedCatalogueCourse(course);
     setErrors({});
     setCatalogueQuery("");
   };
@@ -149,6 +161,7 @@ export const CourseInputForm = ({ loading, onSubmit, initialInput, onNewCourse }
     setErrors({});
     setCatalogueQuery("");
     setLastCatalogueApplied({});
+    setSelectedCatalogueCourse(null);
     onNewCourse?.();
   };
 
@@ -184,6 +197,62 @@ export const CourseInputForm = ({ loading, onSubmit, initialInput, onNewCourse }
             </div>
           )}
         </div>
+        {selectedCatalogueCourse && (
+          <div className="md:col-span-2 rounded-md border border-border bg-card p-3">
+            <div className="mb-2 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+              <h4 className="text-sm font-semibold text-foreground">Catalogue Details</h4>
+              <span className="text-xs font-medium text-muted-foreground">{selectedCatalogueCourse.course_code}</span>
+            </div>
+            {!hasVerifiedCatalogueDetails(selectedCatalogueCourse) && (
+              <p className="text-sm text-muted-foreground">Details pending verification</p>
+            )}
+            <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+              {selectedCatalogueCourse.course_name && (
+                <div>
+                  <dt className="text-xs text-muted-foreground">Course name</dt>
+                  <dd className="font-medium text-foreground">{selectedCatalogueCourse.course_name}</dd>
+                </div>
+              )}
+              {selectedCatalogueCourse.units !== null && (
+                <div>
+                  <dt className="text-xs text-muted-foreground">Units</dt>
+                  <dd className="font-medium text-foreground">{selectedCatalogueCourse.units}</dd>
+                </div>
+              )}
+              {selectedCatalogueCourse.prerequisites_text && (
+                <div className="sm:col-span-2">
+                  <dt className="text-xs text-muted-foreground">Prerequisites</dt>
+                  <dd className="font-medium text-foreground">{selectedCatalogueCourse.prerequisites_text}</dd>
+                </div>
+              )}
+              {selectedCatalogueCourse.corequisites_text && (
+                <div className="sm:col-span-2">
+                  <dt className="text-xs text-muted-foreground">Corequisites</dt>
+                  <dd className="font-medium text-foreground">{selectedCatalogueCourse.corequisites_text}</dd>
+                </div>
+              )}
+              {selectedCatalogueCourse.credit_restrictions && (
+                <div className="sm:col-span-2">
+                  <dt className="text-xs text-muted-foreground">Credit restrictions</dt>
+                  <dd className="font-medium text-foreground">{selectedCatalogueCourse.credit_restrictions}</dd>
+                </div>
+              )}
+              <div className="sm:col-span-2">
+                <dt className="text-xs text-muted-foreground">Source</dt>
+                <dd>
+                  <a
+                    href={selectedCatalogueCourse.source_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-medium text-primary underline-offset-4 hover:underline"
+                  >
+                    UAlberta ECE catalogue
+                  </a>
+                </dd>
+              </div>
+            </dl>
+          </div>
+        )}
         <div>
           <Label htmlFor="university">University</Label>
           <Input id="university" value={form.university} onChange={set("university")} placeholder="e.g. MIT" />
