@@ -30,7 +30,7 @@ export const CourseMapResult = ({ map, userId, courseMapId }: Props) => (
       <h3 className="text-lg font-semibold text-foreground mb-3">Related Career Roles</h3>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {map.roles.map((r) => (
-          <RoleCard key={r.role} role={r} userId={userId} courseMapId={courseMapId} />
+          <RoleCard key={r.role} role={r} userId={userId} courseMapId={courseMapId} missingSkills={map.missing_skills} />
         ))}
       </div>
     </div>
