@@ -25,6 +25,7 @@ import { Link } from "react-router-dom";
 import { getDemoUserId } from "@/lib/courseMapper/demoSession";
 import { loadRecentMaps } from "@/lib/courseMapper/storage";
 import type { CourseInput, MappedRole } from "@/lib/courseMapper/types";
+import { loadStudentCourses, type StudentCourseRow } from "@/lib/studentCourses";
 
 type CourseStatus = "completed" | "current" | "planned";
 type CourseSource = "required" | "elective" | "manual";
@@ -94,6 +95,19 @@ interface SavedCourseEvidence {
   roles: MappedRole[];
   missingSkills: string[];
   createdAt: string;
+}
+
+interface StudentJourneyCourse {
+  row: StudentCourseRow;
+  evidence: string[];
+  evidenceId: string | null;
+}
+
+interface StudentJourneyGroup {
+  id: string;
+  name: string;
+  note?: string;
+  courses: StudentJourneyCourse[];
 }
 
 const statusStyle: Record<CourseStatus, string> = {
@@ -182,19 +196,86 @@ const dedupeSavedCourseMaps = (rows: SavedCourseMapRow[]) => {
   return uniqueRows;
 };
 
+const savedRowToCourseEvidence = (row: SavedCourseMapRow): SavedCourseEvidence => {
+  const input = getSavedCourseInput(row);
+  return {
+    id: row.id,
+    code: input?.course_code || "Saved course",
+    name: input?.course_name || row.summary || "Saved course map",
+    evidence: uniqueItems(row.skills || []),
+    roles: Array.isArray(row.roles) ? row.roles : [],
+    missingSkills: uniqueItems(row.missing_skills || []),
+    createdAt: row.created_at,
+  };
+};
+
 const savedRowsToCourseEvidence = (rows: SavedCourseMapRow[]): SavedCourseEvidence[] =>
-  rows.map((row) => {
-    const input = getSavedCourseInput(row);
-    return {
-      id: row.id,
-      code: input?.course_code || "Saved course",
-      name: input?.course_name || row.summary || "Saved course map",
-      evidence: uniqueItems(row.skills || []),
-      roles: Array.isArray(row.roles) ? row.roles : [],
-      missingSkills: uniqueItems(row.missing_skills || []),
-      createdAt: row.created_at,
-    };
+  rows.map(savedRowToCourseEvidence);
+
+const findSavedMapForStudentCourse = (course: StudentCourseRow, savedRows: SavedCourseMapRow[]) => {
+  if (course.latest_course_map_id) {
+    const linked = savedRows.find((row) => row.id === course.latest_course_map_id);
+    if (linked) return linked;
+  }
+
+  const courseCode = normalizeIdentityPart(course.course_code);
+  if (courseCode) {
+    const codeMatch = savedRows.find((row) => {
+      const input = getSavedCourseInput(row);
+      return normalizeIdentityPart(input?.course_code) === courseCode;
+    });
+    if (codeMatch) return codeMatch;
+  }
+
+  const courseName = normalizeIdentityPart(course.course_name);
+  if (courseName) {
+    return savedRows.find((row) => {
+      const input = getSavedCourseInput(row);
+      return normalizeIdentityPart(input?.course_name) === courseName;
+    });
+  }
+
+  return undefined;
+};
+
+const studentCoursesToEvidence = (courses: StudentCourseRow[], savedRows: SavedCourseMapRow[]) =>
+  courses
+    .map((course) => {
+      const match = findSavedMapForStudentCourse(course, savedRows);
+      return match ? savedRowToCourseEvidence(match) : null;
+    })
+    .filter((course): course is SavedCourseEvidence => Boolean(course));
+
+const groupStudentCourses = (courses: StudentCourseRow[], savedRows: SavedCourseMapRow[]): StudentJourneyGroup[] => {
+  const groups = new Map<string, StudentJourneyGroup>();
+
+  courses.forEach((course) => {
+    const isUnscheduled = !course.academic_year || !course.term;
+    const id = isUnscheduled ? "unscheduled-exploring" : `${course.academic_year}-${course.term}`;
+    const name = isUnscheduled ? "Unscheduled / Exploring" : `${course.academic_year} ${course.term}`;
+    const match = findSavedMapForStudentCourse(course, savedRows);
+    const evidence = match ? uniqueItems(match.skills || []) : [];
+
+    if (!groups.has(id)) {
+      groups.set(id, {
+        id,
+        name,
+        note: isUnscheduled
+          ? "Courses here were explicitly added to your journey but do not yet have a year and term."
+          : undefined,
+        courses: [],
+      });
+    }
+
+    groups.get(id)?.courses.push({
+      row: course,
+      evidence,
+      evidenceId: match?.id ?? null,
+    });
   });
+
+  return Array.from(groups.values());
+};
 
 const SYSTEM_SKILL_PHRASES = [
   "C Programming",
@@ -356,7 +437,7 @@ const buildSavedPathwaySignals = (courses: SavedCourseEvidence[]): PathwaySignal
         evidenceCourses,
         evidence,
         missingSkills,
-        note: `Saved course evidence supports exploration toward ${definition.cluster}. This is foundation evidence from course maps, not a confirmed transcript or guaranteed career match.`,
+        note: `Saved course evidence supports exploration toward ${definition.cluster}. This is based on saved course maps, not a guaranteed career match.`,
       } satisfies PathwaySignal;
     })
     .filter((signal): signal is PathwaySignal => Boolean(signal));
@@ -376,7 +457,7 @@ const buildSavedPathwaySignals = (courses: SavedCourseEvidence[]): PathwaySignal
       evidenceCourses: courses.map((course) => course.code),
       evidence: uniqueItems(courses.flatMap((course) => course.evidence)).slice(0, 6),
       missingSkills: uniqueItems([...allMissing, "Applied project artifact", "Reflection on course evidence"]).slice(0, 4),
-      note: "Saved course evidence supports exploration toward future pathway signals. This is foundation evidence from course maps, not a confirmed transcript or guaranteed career match.",
+      note: "Saved course evidence supports exploration toward future pathway signals. This is based on saved course maps, not a guaranteed career match.",
     },
   ];
 };
@@ -399,7 +480,7 @@ const buildSavedProjectSuggestions = (courses: SavedCourseEvidence[]): ProjectSu
         ...systemsCourses.flatMap((course) => matchingEvidence(course, SYSTEM_SKILL_PHRASES)),
       ]).slice(0, 5),
       builds: ["Applied debugging evidence", "Versioned portfolio artifact", "Technical reflection"],
-      outcome: "Create a small implementation or debugging artifact that connects directly to saved course evidence, not a confirmed transcript.",
+      outcome: "Create a small implementation or debugging artifact that connects directly to saved course evidence from your journey.",
     });
   }
 
@@ -697,22 +778,37 @@ const nextBestProjects: ProjectSuggestion[] = [
 
 const CareerPlanner = () => {
   const [selectedWhatIfId, setSelectedWhatIfId] = useState(whatIfCourses[0].id);
-  const [expandedSemesters, setExpandedSemesters] = useState<Record<number, boolean>>({});
+  const [expandedSemesters, setExpandedSemesters] = useState<Record<string, boolean>>({});
   const [expandedCourseSkills, setExpandedCourseSkills] = useState<Record<string, boolean>>({});
   const [expandedPathways, setExpandedPathways] = useState<Record<string, boolean>>({});
   const [savedCourseMaps, setSavedCourseMaps] = useState<SavedCourseMapRow[]>([]);
+  const [studentCourses, setStudentCourses] = useState<StudentCourseRow[]>([]);
   const selectedWhatIf = whatIfCourses.find((course) => course.id === selectedWhatIfId) ?? whatIfCourses[0];
   const savedCourseEvidence = savedRowsToCourseEvidence(savedCourseMaps);
+  const hasStudentJourney = studentCourses.length > 0;
+  const studentJourneyGroups = groupStudentCourses(studentCourses, savedCourseMaps);
+  const studentJourneyEvidence = studentCoursesToEvidence(studentCourses, savedCourseMaps);
   const hasSavedCourseEvidence = savedCourseEvidence.length > 0;
-  const displayedPathwaySignals = hasSavedCourseEvidence ? buildSavedPathwaySignals(savedCourseEvidence) : pathwaySignals;
-  const displayedProjects = hasSavedCourseEvidence ? buildSavedProjectSuggestions(savedCourseEvidence) : nextBestProjects;
+  const displayedEvidence = hasStudentJourney ? studentJourneyEvidence : savedCourseEvidence;
+  const hasDisplayedCourseEvidence = displayedEvidence.length > 0;
+  const displayedPathwaySignals = hasStudentJourney
+    ? buildSavedPathwaySignals(studentJourneyEvidence)
+    : hasSavedCourseEvidence
+      ? buildSavedPathwaySignals(savedCourseEvidence)
+      : pathwaySignals;
+  const displayedProjects = hasStudentJourney
+    ? buildSavedProjectSuggestions(studentJourneyEvidence)
+    : hasSavedCourseEvidence
+      ? buildSavedProjectSuggestions(savedCourseEvidence)
+      : nextBestProjects;
 
   useEffect(() => {
     let active = true;
 
     const loadSavedMaps = async () => {
+      const userId = getDemoUserId();
       try {
-        const rows = await loadRecentMaps(getDemoUserId(), 50);
+        const rows = await loadRecentMaps(userId, 50);
         if (active) {
           setSavedCourseMaps(dedupeSavedCourseMaps(rows as SavedCourseMapRow[]));
         }
@@ -724,6 +820,20 @@ const CareerPlanner = () => {
           setSavedCourseMaps([]);
         }
       }
+
+      try {
+        const rows = await loadStudentCourses(userId);
+        if (active) {
+          setStudentCourses(rows);
+        }
+      } catch (error) {
+        // Keep existing saved-map/mock fallback if student journey rows cannot load.
+        // eslint-disable-next-line no-console
+        console.error("[CareerPlanner] Could not load student_courses:", error);
+        if (active) {
+          setStudentCourses([]);
+        }
+      }
     };
 
     loadSavedMaps();
@@ -733,10 +843,11 @@ const CareerPlanner = () => {
     };
   }, []);
 
-  const toggleSemester = (semesterId: number) => {
+  const toggleSemester = (semesterId: string | number) => {
+    const key = String(semesterId);
     setExpandedSemesters((current) => ({
       ...current,
-      [semesterId]: !current[semesterId],
+      [key]: !current[key],
     }));
   };
 
@@ -787,7 +898,9 @@ const CareerPlanner = () => {
               <h2 className="text-3xl font-bold text-foreground">Course Journey Intelligence</h2>
             </div>
             <p className="text-muted-foreground max-w-3xl">
-              {hasSavedCourseEvidence
+              {hasStudentJourney
+                ? "See how courses you explicitly added to your journey connect to saved course evidence, cautious pathway signals, missing skills, and applied project opportunities."
+                : hasSavedCourseEvidence
                 ? "See how saved course evidence from Course Mapper supports exploration toward cautious pathway signals, missing skills, and applied project opportunities."
                 : "See how completed, current, and planned courses combine into cautious pathway signals, missing skills, and applied project opportunities."}
             </p>
@@ -804,7 +917,121 @@ const CareerPlanner = () => {
             <BookOpen className="w-5 h-5 text-primary" />
             <h3 className="text-xl font-semibold text-foreground">My Course Journey</h3>
           </div>
-          {hasSavedCourseEvidence ? (
+          {hasStudentJourney ? (
+            <div className="space-y-4">
+              <div className="rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
+                <p>
+                  Courses shown here are based on what you explicitly added to your journey. This is a planning view, not a university-verified record.
+                </p>
+              </div>
+              <div className="space-y-5">
+                {studentJourneyGroups.map((group, idx) => {
+                  const isExpanded = Boolean(expandedSemesters[group.id]);
+                  const hiddenCourseCount = Math.max(group.courses.length - DEFAULT_VISIBLE_COURSES, 0);
+                  const visibleCourses = isExpanded
+                    ? group.courses
+                    : group.courses.slice(0, DEFAULT_VISIBLE_COURSES);
+
+                  return (
+                    <div key={group.id} className="relative pl-10">
+                      {idx !== studentJourneyGroups.length - 1 && <div className="absolute left-4 top-10 h-full w-px bg-border" />}
+                      <div className="absolute left-0 top-1 rounded-full bg-muted p-2 text-muted-foreground">
+                        <Circle className="w-4 h-4" />
+                      </div>
+                      <Card className="p-5 shadow-[var(--shadow-card)]">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-4">
+                          <div>
+                            <h4 className="text-lg font-semibold text-foreground">{group.name}</h4>
+                            <p className="text-sm text-muted-foreground">
+                              {group.note || `${group.courses.length} explicitly added course${group.courses.length === 1 ? "" : "s"}`}
+                            </p>
+                          </div>
+                          <Badge variant="outline">Student-added</Badge>
+                        </div>
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                          {visibleCourses.map((course) => {
+                            const courseKey = `student-${course.row.id}`;
+                            const visibleSkills = course.evidence.slice(0, DEFAULT_VISIBLE_SKILLS);
+                            const hiddenSkillCount = Math.max(course.evidence.length - DEFAULT_VISIBLE_SKILLS, 0);
+
+                            return (
+                              <div key={course.row.id} className="rounded-md border border-border bg-background p-3">
+                                <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between mb-2">
+                                  <div>
+                                    <p className="text-sm font-semibold text-foreground">{course.row.course_code}</p>
+                                    <p className="text-sm text-muted-foreground leading-snug">{course.row.course_name || "Untitled course"}</p>
+                                  </div>
+                                  <div className="flex flex-wrap gap-1.5 sm:justify-end">
+                                    {course.row.course_status && (
+                                      <Badge
+                                        variant={
+                                          course.row.course_status === "Completed"
+                                            ? "default"
+                                            : course.row.course_status === "Current"
+                                              ? "secondary"
+                                              : "outline"
+                                        }
+                                        className="w-fit"
+                                      >
+                                        {course.row.course_status}
+                                      </Badge>
+                                    )}
+                                    {course.row.course_source && (
+                                      <Badge variant="outline" className="w-fit">
+                                        {course.row.course_source}
+                                      </Badge>
+                                    )}
+                                  </div>
+                                </div>
+                                {course.evidence.length > 0 ? (
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {(expandedCourseSkills[courseKey] ? course.evidence : visibleSkills).map((skill) => (
+                                      <Badge key={skill} variant="outline" className="text-xs">
+                                        {skill}
+                                      </Badge>
+                                    ))}
+                                    {hiddenSkillCount > 0 && !expandedCourseSkills[courseKey] && (
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleCourseSkills(courseKey)}
+                                        className="inline-flex items-center rounded-full border border-border px-2.5 py-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                                      >
+                                        +{hiddenSkillCount} more
+                                      </button>
+                                    )}
+                                    {hiddenSkillCount > 0 && expandedCourseSkills[courseKey] && (
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleCourseSkills(courseKey)}
+                                        className="inline-flex items-center rounded-full border border-border px-2.5 py-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                                      >
+                                        Show fewer
+                                      </button>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <Badge variant="outline" className="text-xs">
+                                    No saved map evidence linked yet
+                                  </Badge>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {hiddenCourseCount > 0 && (
+                          <div className="mt-4 flex justify-center sm:justify-start">
+                            <Button variant="outline" size="sm" onClick={() => toggleSemester(group.id)}>
+                              {isExpanded ? "Collapse" : `View all courses (+${hiddenCourseCount})`}
+                            </Button>
+                          </div>
+                        )}
+                      </Card>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : hasSavedCourseEvidence ? (
             <div className="space-y-4">
               <div className="rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
                 <p>
@@ -1027,7 +1254,7 @@ const CareerPlanner = () => {
                     </div>
                     <div>
                       <p className="text-sm font-medium text-foreground mb-2">
-                        {hasSavedCourseEvidence ? "Missing skills to strengthen" : "Missing applied evidence"}
+                        {hasDisplayedCourseEvidence || hasStudentJourney ? "Missing skills to strengthen" : "Missing applied evidence"}
                       </p>
                       <ul className="space-y-1">
                         {signal.missingSkills.map((skill) => (
@@ -1109,9 +1336,9 @@ const CareerPlanner = () => {
             <Target className="w-5 h-5 text-primary" />
             <h3 className="text-xl font-semibold text-foreground">Next Best Projects</h3>
           </div>
-          {hasSavedCourseEvidence && (
+          {(hasDisplayedCourseEvidence || hasStudentJourney) && (
             <p className="text-sm text-muted-foreground mb-4">
-              These project ideas are based on saved course evidence, not a confirmed transcript.
+              These project ideas are based on saved course evidence linked to your journey.
             </p>
           )}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
