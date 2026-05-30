@@ -21,12 +21,40 @@ const catalogueDir = "src/lib/catalogue";
 const eceCataloguePath = "src/lib/catalogue/ualberta/eceCatalog.ts";
 const externalClientPath = "src/integrations/supabase/externalClient.ts";
 const careerPlannerPath = "src/pages/CareerPlanner.tsx";
+const engineeringSourceRegistryPath = "src/lib/programTemplates/ualberta/engineeringSourceRegistry.ts";
+const programTemplateCoursesPath = "src/lib/programTemplates/ualberta/computerEngineeringTemplates.ts";
 
 const expected = {
   terms: ["Fall", "Winter", "Spring", "Summer"],
   statuses: ["Completed", "Current", "Planned", "Exploring"],
   sources: ["Required", "Elective", "Added by student"],
 };
+
+const requiredSourceFields = [
+  "source_id",
+  "university",
+  "faculty",
+  "department_or_school",
+  "program",
+  "variant",
+  "source_label",
+  "source_url",
+  "confidence",
+];
+
+const allowedSourceHost = "calendar.ualberta.ca";
+const allowedSourceConfidences = new Set(["high", "medium", "low"]);
+const expectedCalendarYearsByCatoid = new Map([
+  ["56", "2025-2026"],
+  ["69", "2026-2027"],
+]);
+
+const requiredComputerEngineeringSourceIds = [
+  "ualberta-engineering-computer-engineering-traditional-catoid-69-poid-110564",
+  "ualberta-engineering-computer-engineering-coop-catoid-69-poid-110567",
+  "ualberta-engineering-computer-engineering-software-coop-catoid-69-poid-110574",
+  "ualberta-engineering-computer-engineering-nano-coop-catoid-69-poid-110565",
+];
 
 const results = {
   pass: 0,
@@ -75,6 +103,58 @@ const looksPlaceholder = (value) => {
 const normalize = (value) => String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
 const containsAll = (text, values) => values.every((value) => text.includes(value));
+
+const extractSourceRegistryArray = (text) => {
+  const match = text.match(/const\s+ENGINEERING_PROGRAM_SOURCES\s*:\s*ProgramTemplateSource\[\]\s*=\s*\[([\s\S]*?)\];\s*\n\s*const\s+dedupeBySourceId/);
+  return match?.[1] ?? "";
+};
+
+const extractProgramTemplateCourseArray = (text) => {
+  const match = text.match(/const\s+PROGRAM_TEMPLATE_COURSES\s*:\s*ProgramTemplateCourse\[\]\s*=\s*\[([\s\S]*?)\];/);
+  return match?.[1] ?? null;
+};
+
+const stripStaticComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "").trim();
+
+const extractObjectField = (objectText, fieldName) => {
+  const pattern = new RegExp(`${fieldName}:\\s*(null|"((?:\\\\.|[^"])*)")`);
+  const match = objectText.match(pattern);
+  if (!match) return undefined;
+  if (match[1] === "null") return null;
+  return match[2].replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+};
+
+const parseEngineeringSourceRows = (text) => {
+  const arrayBody = extractSourceRegistryArray(text);
+  if (!arrayBody) return [];
+
+  return [...arrayBody.matchAll(/\{\s*source_id:\s*(?:"[^"]+"|null),[\s\S]*?\n\s*\}/g)].map((match, index) => {
+    const objectText = match[0];
+    const row = { __index: index + 1 };
+    for (const field of [
+      ...requiredSourceFields,
+      "degree_label",
+      "calendar_year",
+      "catoid",
+      "poid",
+      "notes",
+    ]) {
+      row[field] = extractObjectField(objectText, field);
+    }
+    return row;
+  });
+};
+
+const findDuplicates = (values) => {
+  const seen = new Set();
+  const duplicates = new Set();
+  for (const value of values) {
+    if (!value) continue;
+    if (seen.has(value)) duplicates.add(value);
+    else seen.add(value);
+  }
+  return [...duplicates];
+};
 
 const checkRequiredFiles = async () => {
   for (const filePath of requiredFiles) {
@@ -142,6 +222,148 @@ const checkCatalogueSeed = async () => {
 
   if (seed.includes("course_name: null") || seed.includes("description: null")) {
     warn("ECE catalogue seed contains sparse/null facts; this is expected for unverified catalogue rows.");
+  }
+};
+
+const checkEngineeringSourceRegistry = async () => {
+  const registry = await readText(engineeringSourceRegistryPath).catch(() => "");
+  if (!registry) {
+    fail(`Engineering source registry is missing or unreadable: ${engineeringSourceRegistryPath}`);
+    return;
+  }
+
+  pass(`Engineering source registry exists: ${engineeringSourceRegistryPath}`);
+
+  const rows = parseEngineeringSourceRows(registry);
+  if (rows.length === 0) {
+    fail("Engineering source registry has no parseable source rows.");
+    return;
+  }
+
+  pass(`Engineering source registry parsed ${rows.length} source row(s).`);
+
+  const sourceIds = rows.map((row) => row.source_id).filter(Boolean);
+  const sourceUrls = rows.map((row) => row.source_url).filter(Boolean);
+  const duplicateSourceIds = findDuplicates(sourceIds);
+  const duplicateSourceUrls = findDuplicates(sourceUrls);
+  const sourceIdSet = new Set(sourceIds);
+
+  let missingRequiredFields = 0;
+  let invalidHosts = 0;
+  let invalidUrls = 0;
+  let invalidConfidences = 0;
+  let previewMissingParams = 0;
+  let contentFallbacks = 0;
+  let unexplainedContentFallbacks = 0;
+  let catoidYearMismatches = 0;
+  let archivedCatoid56Rows = 0;
+
+  for (const row of rows) {
+    for (const field of requiredSourceFields) {
+      const value = row[field];
+      if (typeof value !== "string" || value.trim() === "") {
+        missingRequiredFields += 1;
+      }
+    }
+
+    if (!allowedSourceConfidences.has(row.confidence)) {
+      invalidConfidences += 1;
+    }
+
+    let parsedUrl = null;
+    try {
+      parsedUrl = new URL(row.source_url);
+      if (parsedUrl.hostname !== allowedSourceHost) {
+        invalidHosts += 1;
+      }
+    } catch {
+      invalidUrls += 1;
+    }
+
+    if (parsedUrl?.pathname.endsWith("/preview_program.php")) {
+      if (!parsedUrl.searchParams.get("catoid") || !parsedUrl.searchParams.get("poid")) {
+        previewMissingParams += 1;
+      }
+    }
+
+    if (parsedUrl?.pathname.endsWith("/content.php")) {
+      contentFallbacks += 1;
+      const notes = normalize(row.notes);
+      if (!/(poid|missing|program-list|program list|fallback)/.test(notes)) {
+        unexplainedContentFallbacks += 1;
+      }
+    }
+
+    const expectedCalendarYear = expectedCalendarYearsByCatoid.get(row.catoid);
+    if (expectedCalendarYear && row.calendar_year !== null && row.calendar_year !== expectedCalendarYear) {
+      catoidYearMismatches += 1;
+    }
+
+    if (row.catoid === "56") {
+      archivedCatoid56Rows += 1;
+    }
+  }
+
+  if (missingRequiredFields > 0) fail(`${missingRequiredFields} required engineering source field value(s) are missing.`);
+  else pass("Engineering source registry rows include required fields.");
+
+  if (invalidUrls > 0) fail(`${invalidUrls} engineering source URL(s) could not be parsed.`);
+  else pass("Engineering source registry URLs are parseable.");
+
+  if (invalidHosts > 0) fail(`${invalidHosts} engineering source URL(s) use a non-official host.`);
+  else pass(`Engineering source registry URLs use ${allowedSourceHost}.`);
+
+  if (invalidConfidences > 0) fail(`${invalidConfidences} engineering source confidence value(s) are invalid.`);
+  else pass("Engineering source registry confidence values are valid.");
+
+  if (duplicateSourceIds.length > 0) fail(`Duplicate engineering source_id value(s): ${duplicateSourceIds.join(", ")}`);
+  else pass("Engineering source registry has no duplicate source_id values.");
+
+  if (duplicateSourceUrls.length > 0) warn(`Duplicate engineering source_url value(s): ${duplicateSourceUrls.join(", ")}`);
+  else pass("Engineering source registry has no duplicate source_url values.");
+
+  if (previewMissingParams > 0) fail(`${previewMissingParams} preview_program.php source URL(s) are missing catoid or poid.`);
+  else pass("Engineering preview_program.php URLs include catoid and poid.");
+
+  if (contentFallbacks > 0) {
+    warn(`${contentFallbacks} engineering source row(s) use content.php program-list fallback URLs.`);
+  } else {
+    pass("Engineering source registry has no content.php program-list fallback URLs.");
+  }
+
+  if (unexplainedContentFallbacks > 0) warn(`${unexplainedContentFallbacks} content.php fallback row(s) need clearer poid-missing/program-list notes.`);
+  else if (contentFallbacks > 0) pass("Engineering content.php fallback rows include explanatory notes.");
+
+  if (catoidYearMismatches > 0) warn(`${catoidYearMismatches} engineering source row(s) have obvious catoid/calendar_year mismatches.`);
+  else pass("Engineering source catoid/calendar_year pairs look consistent where calendar_year is set.");
+
+  if (archivedCatoid56Rows > 0) {
+    warn(`${archivedCatoid56Rows} engineering source row(s) use archived catoid=56 metadata; keep them clearly source-year scoped.`);
+  }
+
+  const missingComputerEngineeringSourceIds = requiredComputerEngineeringSourceIds.filter((sourceId) => !sourceIdSet.has(sourceId));
+  if (missingComputerEngineeringSourceIds.length > 0) {
+    fail(`Missing required catoid=69 Computer Engineering source ID(s): ${missingComputerEngineeringSourceIds.join(", ")}`);
+  } else {
+    pass("Required catoid=69 Computer Engineering source IDs are present.");
+  }
+
+  const programTemplateSeed = await readText(programTemplateCoursesPath).catch(() => "");
+  if (!programTemplateSeed) {
+    warn(`Could not read ${programTemplateCoursesPath} to verify ProgramTemplateCourse rows.`);
+    return;
+  }
+
+  const courseArrayBody = extractProgramTemplateCourseArray(programTemplateSeed);
+  if (courseArrayBody === null) {
+    warn("Could not locate PROGRAM_TEMPLATE_COURSES array for static empty-course check.");
+    return;
+  }
+
+  if (stripStaticComments(courseArrayBody)) {
+    fail("PROGRAM_TEMPLATE_COURSES appears to contain course rows; source-registry work should remain metadata-only.");
+  } else {
+    pass("Program template course rows remain empty.");
   }
 };
 
@@ -289,6 +511,7 @@ const main = async () => {
   await checkRequiredFiles();
   await checkCanonicalConstants();
   await checkCatalogueSeed();
+  await checkEngineeringSourceRegistry();
   const supabaseConfig = await checkSupabaseConfig();
   await checkLiveSupabase(supabaseConfig);
   await checkMockLeakage();
