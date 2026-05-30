@@ -17,6 +17,7 @@ const requiredFiles = [
 
 const constantsPath = "src/lib/constants/studentJourney.ts";
 const migrationPath = "supabase/migrations/20260528000000_create_student_courses.sql";
+const studentProfilesMigrationPath = "supabase/migrations/20260601000000_create_student_profiles.sql";
 const catalogueDir = "src/lib/catalogue";
 const eceCataloguePath = "src/lib/catalogue/ualberta/eceCatalog.ts";
 const externalClientPath = "src/integrations/supabase/externalClient.ts";
@@ -103,6 +104,8 @@ const looksPlaceholder = (value) => {
 const normalize = (value) => String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
 const containsAll = (text, values) => values.every((value) => text.includes(value));
+
+const containsPattern = (text, pattern) => pattern.test(text);
 
 const extractSourceRegistryArray = (text) => {
   const match = text.match(/const\s+ENGINEERING_PROGRAM_SOURCES\s*:\s*ProgramTemplateSource\[\]\s*=\s*\[([\s\S]*?)\];\s*\n\s*const\s+dedupeBySourceId/);
@@ -192,6 +195,66 @@ const checkCanonicalConstants = async () => {
     } else {
       fail(`Canonical ${label} are missing or changed in ${migrationPath}.`);
     }
+  }
+};
+
+const checkStudentProfilesMigration = async () => {
+  const migration = await readText(studentProfilesMigrationPath).catch(() => "");
+  if (!migration) {
+    fail(`student_profiles migration is missing or unreadable: ${studentProfilesMigrationPath}`);
+    return;
+  }
+
+  pass(`student_profiles migration exists: ${studentProfilesMigrationPath}`);
+
+  const checks = [
+    {
+      label: "creates public.student_profiles",
+      ok: migration.includes("CREATE TABLE public.student_profiles"),
+    },
+    {
+      label: "requires unique user_id",
+      ok: containsPattern(migration, /user_id\s+uuid\s+NOT\s+NULL\s+UNIQUE/i),
+    },
+    {
+      label: "checks engineering_stage values",
+      ok: migration.includes("engineering_stage") && containsAll(migration, ["First Year", "Discipline"]),
+    },
+    {
+      label: "checks canonical term values",
+      ok: migration.includes("start_term") && migration.includes("current_term") && containsAll(migration, expected.terms),
+    },
+    {
+      label: "stores active_template_id",
+      ok: migration.includes("active_template_id"),
+    },
+    {
+      label: "stores onboarding_completed_at",
+      ok: migration.includes("onboarding_completed_at"),
+    },
+    {
+      label: "enables RLS",
+      ok: migration.includes("ALTER TABLE public.student_profiles ENABLE ROW LEVEL SECURITY"),
+    },
+    {
+      label: "includes auth-owned policy",
+      ok:
+        migration.includes('CREATE POLICY "Users can manage own student profile"') &&
+        migration.includes("auth.uid() = user_id"),
+    },
+    {
+      label: "includes demo-only public policy",
+      ok: migration.includes('CREATE POLICY "DEMO ONLY public access student_profiles"'),
+    },
+    {
+      label: "updates updated_at with trigger",
+      ok: migration.includes("update_student_profiles_updated_at"),
+    },
+  ];
+
+  for (const check of checks) {
+    if (check.ok) pass(`student_profiles migration ${check.label}.`);
+    else fail(`student_profiles migration does not ${check.label}.`);
   }
 };
 
@@ -416,77 +479,119 @@ const checkLiveSupabase = async (config) => {
 
   if (error) {
     warn(`Live student_courses read check skipped/failed: ${error.message}`);
-    return;
-  }
+  } else {
+    const rows = studentRows ?? [];
+    pass(`Live student_courses read returned ${rows.length} row(s).`);
 
-  const rows = studentRows ?? [];
-  pass(`Live student_courses read returned ${rows.length} row(s).`);
+    const validTerms = new Set(expected.terms);
+    const validStatuses = new Set(expected.statuses);
+    const validSources = new Set(expected.sources);
+    const identityCounts = new Map();
+    const linkedMapIds = [];
+    let missingCourseCode = 0;
+    let invalidEnums = 0;
+    let noEvidenceLinked = 0;
 
-  const validTerms = new Set(expected.terms);
-  const validStatuses = new Set(expected.statuses);
-  const validSources = new Set(expected.sources);
-  const identityCounts = new Map();
-  const linkedMapIds = [];
-  let missingCourseCode = 0;
-  let invalidEnums = 0;
-  let noEvidenceLinked = 0;
+    for (const row of rows) {
+      if (!String(row.course_code ?? "").trim()) missingCourseCode += 1;
+      if (row.term !== null && !validTerms.has(row.term)) invalidEnums += 1;
+      if (row.course_status !== null && !validStatuses.has(row.course_status)) invalidEnums += 1;
+      if (row.course_source !== null && !validSources.has(row.course_source)) invalidEnums += 1;
+      if (!row.latest_course_map_id) {
+        noEvidenceLinked += 1;
+      } else {
+        linkedMapIds.push(row.latest_course_map_id);
+      }
 
-  for (const row of rows) {
-    if (!String(row.course_code ?? "").trim()) missingCourseCode += 1;
-    if (row.term !== null && !validTerms.has(row.term)) invalidEnums += 1;
-    if (row.course_status !== null && !validStatuses.has(row.course_status)) invalidEnums += 1;
-    if (row.course_source !== null && !validSources.has(row.course_source)) invalidEnums += 1;
-    if (!row.latest_course_map_id) {
-      noEvidenceLinked += 1;
-    } else {
-      linkedMapIds.push(row.latest_course_map_id);
+      const key = [
+        row.user_id,
+        normalize(row.university),
+        normalize(row.program),
+        normalize(row.course_code),
+        normalize(row.academic_year),
+        normalize(row.term),
+      ].join("|");
+      identityCounts.set(key, (identityCounts.get(key) ?? 0) + 1);
     }
 
-    const key = [
-      row.user_id,
-      normalize(row.university),
-      normalize(row.program),
-      normalize(row.course_code),
-      normalize(row.academic_year),
-      normalize(row.term),
-    ].join("|");
-    identityCounts.set(key, (identityCounts.get(key) ?? 0) + 1);
+    const duplicateCount = [...identityCounts.values()].filter((count) => count > 1).length;
+
+    if (missingCourseCode > 0) warn(`${missingCourseCode} student_courses row(s) are missing course_code.`);
+    else pass("Live student_courses rows have course_code values.");
+
+    if (invalidEnums > 0) warn(`${invalidEnums} student_courses enum value(s) are outside canonical constants.`);
+    else pass("Live student_courses enum values match canonical constants.");
+
+    if (duplicateCount > 0) warn(`${duplicateCount} duplicate student_courses identity group(s) detected.`);
+    else pass("No duplicate student_courses identity groups detected in sampled rows.");
+
+    if (noEvidenceLinked > 0) {
+      warn(`${noEvidenceLinked} student_courses row(s) have no latest_course_map_id; this is allowed but means no evidence is linked.`);
+    } else if (rows.length > 0) {
+      pass("Sampled student_courses rows have latest_course_map_id values.");
+    }
+
+    const uniqueMapIds = [...new Set(linkedMapIds)];
+    if (uniqueMapIds.length > 0) {
+      const { data: maps, error: mapError } = await supabase
+        .from("course_maps")
+        .select("id")
+        .in("id", uniqueMapIds);
+
+      if (mapError) {
+        warn(`Could not verify linked course_maps: ${mapError.message}`);
+      } else {
+        const foundMapIds = new Set((maps ?? []).map((map) => map.id));
+        const orphanedCount = uniqueMapIds.filter((id) => !foundMapIds.has(id)).length;
+        if (orphanedCount > 0) warn(`${orphanedCount} linked latest_course_map_id value(s) were not found in course_maps.`);
+        else pass("Linked latest_course_map_id values resolve to course_maps in sampled rows.");
+      }
+    }
   }
 
-  const duplicateCount = [...identityCounts.values()].filter((count) => count > 1).length;
+  const { data: profileRows, error: profileError } = await supabase
+    .from("student_profiles")
+    .select("id,user_id,university,faculty,engineering_stage,program,variant,active_template_id,start_academic_year,start_term,current_academic_year,current_term,onboarding_completed_at")
+    .limit(200);
 
-  if (missingCourseCode > 0) warn(`${missingCourseCode} student_courses row(s) are missing course_code.`);
-  else pass("Live student_courses rows have course_code values.");
-
-  if (invalidEnums > 0) warn(`${invalidEnums} student_courses enum value(s) are outside canonical constants.`);
-  else pass("Live student_courses enum values match canonical constants.");
-
-  if (duplicateCount > 0) warn(`${duplicateCount} duplicate student_courses identity group(s) detected.`);
-  else pass("No duplicate student_courses identity groups detected in sampled rows.");
-
-  if (noEvidenceLinked > 0) {
-    warn(`${noEvidenceLinked} student_courses row(s) have no latest_course_map_id; this is allowed but means no evidence is linked.`);
-  } else if (rows.length > 0) {
-    pass("Sampled student_courses rows have latest_course_map_id values.");
-  }
-
-  const uniqueMapIds = [...new Set(linkedMapIds)];
-  if (uniqueMapIds.length === 0) return;
-
-  const { data: maps, error: mapError } = await supabase
-    .from("course_maps")
-    .select("id")
-    .in("id", uniqueMapIds);
-
-  if (mapError) {
-    warn(`Could not verify linked course_maps: ${mapError.message}`);
+  if (profileError) {
+    warn(`Live student_profiles read check skipped/failed: ${profileError.message}`);
     return;
   }
 
-  const foundMapIds = new Set((maps ?? []).map((map) => map.id));
-  const orphanedCount = uniqueMapIds.filter((id) => !foundMapIds.has(id)).length;
-  if (orphanedCount > 0) warn(`${orphanedCount} linked latest_course_map_id value(s) were not found in course_maps.`);
-  else pass("Linked latest_course_map_id values resolve to course_maps in sampled rows.");
+  const profiles = profileRows ?? [];
+  pass(`Live student_profiles read returned ${profiles.length} row(s).`);
+
+  const validStages = new Set(["First Year", "Discipline"]);
+  const validProfileTerms = new Set(expected.terms);
+  const profileUserIds = new Map();
+  let missingRequiredProfileFields = 0;
+  let invalidProfileEnums = 0;
+
+  for (const profile of profiles) {
+    if (!String(profile.user_id ?? "").trim()) missingRequiredProfileFields += 1;
+    if (!String(profile.university ?? "").trim()) missingRequiredProfileFields += 1;
+    if (!String(profile.faculty ?? "").trim()) missingRequiredProfileFields += 1;
+    if (!String(profile.start_academic_year ?? "").trim()) missingRequiredProfileFields += 1;
+    if (!String(profile.current_academic_year ?? "").trim()) missingRequiredProfileFields += 1;
+    if (!validStages.has(profile.engineering_stage)) invalidProfileEnums += 1;
+    if (!validProfileTerms.has(profile.start_term)) invalidProfileEnums += 1;
+    if (!validProfileTerms.has(profile.current_term)) invalidProfileEnums += 1;
+
+    const userId = String(profile.user_id ?? "");
+    profileUserIds.set(userId, (profileUserIds.get(userId) ?? 0) + 1);
+  }
+
+  const duplicateProfileUsers = [...profileUserIds.entries()].filter(([userId, count]) => userId && count > 1).length;
+
+  if (missingRequiredProfileFields > 0) warn(`${missingRequiredProfileFields} required student_profiles field value(s) are missing.`);
+  else pass("Live student_profiles rows have required field values.");
+
+  if (invalidProfileEnums > 0) warn(`${invalidProfileEnums} student_profiles stage/term value(s) are outside canonical values.`);
+  else pass("Live student_profiles stage and term values match canonical values.");
+
+  if (duplicateProfileUsers > 0) warn(`${duplicateProfileUsers} duplicate student_profiles user_id group(s) detected.`);
+  else pass("No duplicate student_profiles user_id groups detected in sampled rows.");
 };
 
 const checkMockLeakage = async () => {
@@ -512,6 +617,7 @@ const main = async () => {
   await checkCanonicalConstants();
   await checkCatalogueSeed();
   await checkEngineeringSourceRegistry();
+  await checkStudentProfilesMigration();
   const supabaseConfig = await checkSupabaseConfig();
   await checkLiveSupabase(supabaseConfig);
   await checkMockLeakage();
