@@ -33,3 +33,22 @@ export interface ProgramTemplateYearTermGroup {
   recommended_term: string | null;
   courses: ProgramTemplateCourse[];
 }
+
+export type ProgramTemplateSourceConfidence = "high" | "medium" | "low";
+
+export interface ProgramTemplateSource {
+  source_id: string;
+  university: string;
+  faculty: string;
+  department_or_school: string;
+  program: string;
+  variant: string;
+  degree_label: string | null;
+  calendar_year: string | null;
+  catoid: string | null;
+  poid: string | null;
+  source_label: string;
+  source_url: string;
+  confidence: ProgramTemplateSourceConfidence;
+  notes: string | null;
+}
