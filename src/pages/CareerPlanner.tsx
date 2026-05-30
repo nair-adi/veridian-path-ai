@@ -2,6 +2,17 @@ import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   Select,
   SelectContent,
@@ -18,14 +29,31 @@ import {
   Compass,
   Lightbulb,
   MapPin,
+  Pencil,
   Sparkles,
   Target,
+  Trash2,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { getDemoUserId } from "@/lib/courseMapper/demoSession";
 import { loadRecentMaps } from "@/lib/courseMapper/storage";
 import type { CourseInput, MappedRole } from "@/lib/courseMapper/types";
-import { loadStudentCourses, type StudentCourseRow } from "@/lib/studentCourses";
+import {
+  deleteStudentCourse,
+  loadStudentCourses,
+  updateStudentCourseJourney,
+  type StudentCourseJourneyUpdateInput,
+  type StudentCourseRow,
+  type StudentCourseSource,
+  type StudentCourseStatus,
+  type StudentCourseTerm,
+} from "@/lib/studentCourses";
+import {
+  STUDENT_COURSE_SOURCES,
+  STUDENT_COURSE_STATUSES,
+  STUDENT_COURSE_TERMS,
+} from "@/lib/constants/studentJourney";
+import { toast } from "@/hooks/use-toast";
 
 type CourseStatus = "completed" | "current" | "planned";
 type CourseSource = "required" | "elective" | "manual";
@@ -108,6 +136,13 @@ interface StudentJourneyGroup {
   name: string;
   note?: string;
   courses: StudentJourneyCourse[];
+}
+
+interface StudentJourneyEditForm {
+  course_status: StudentCourseStatus | "none";
+  academic_year: string;
+  term: StudentCourseTerm | "none";
+  course_source: StudentCourseSource | "none";
 }
 
 const statusStyle: Record<CourseStatus, string> = {
@@ -276,6 +311,13 @@ const groupStudentCourses = (courses: StudentCourseRow[], savedRows: SavedCourse
 
   return Array.from(groups.values());
 };
+
+const editFormFromStudentCourse = (course: StudentCourseRow): StudentJourneyEditForm => ({
+  course_status: course.course_status ?? "none",
+  academic_year: course.academic_year ?? "",
+  term: course.term ?? "none",
+  course_source: course.course_source ?? "none",
+});
 
 const SYSTEM_SKILL_PHRASES = [
   "C Programming",
@@ -783,6 +825,12 @@ const CareerPlanner = () => {
   const [expandedPathways, setExpandedPathways] = useState<Record<string, boolean>>({});
   const [savedCourseMaps, setSavedCourseMaps] = useState<SavedCourseMapRow[]>([]);
   const [studentCourses, setStudentCourses] = useState<StudentCourseRow[]>([]);
+  const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<StudentJourneyEditForm | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [savingJourneyId, setSavingJourneyId] = useState<string | null>(null);
+  const [pendingDeleteCourse, setPendingDeleteCourse] = useState<StudentJourneyCourse | null>(null);
+  const [deletingJourneyId, setDeletingJourneyId] = useState<string | null>(null);
   const selectedWhatIf = whatIfCourses.find((course) => course.id === selectedWhatIfId) ?? whatIfCourses[0];
   const savedCourseEvidence = savedRowsToCourseEvidence(savedCourseMaps);
   const hasStudentJourney = studentCourses.length > 0;
@@ -843,6 +891,11 @@ const CareerPlanner = () => {
     };
   }, []);
 
+  const refreshStudentCourses = async () => {
+    const rows = await loadStudentCourses(getDemoUserId());
+    setStudentCourses(rows);
+  };
+
   const toggleSemester = (semesterId: string | number) => {
     const key = String(semesterId);
     setExpandedSemesters((current) => ({
@@ -863,6 +916,70 @@ const CareerPlanner = () => {
       ...current,
       [cluster]: !current[cluster],
     }));
+  };
+
+  const startEditingCourse = (course: StudentJourneyCourse) => {
+    setEditingCourseId(course.row.id);
+    setEditForm(editFormFromStudentCourse(course.row));
+    setEditError(null);
+  };
+
+  const cancelEditingCourse = () => {
+    setEditingCourseId(null);
+    setEditForm(null);
+    setEditError(null);
+  };
+
+  const saveJourneyEdit = async (course: StudentJourneyCourse) => {
+    if (!editForm || editForm.course_status === "none") {
+      setEditError("Choose a course status before saving.");
+      return;
+    }
+
+    const payload: StudentCourseJourneyUpdateInput = {
+      course_status: editForm.course_status,
+      academic_year: editForm.academic_year.trim() || null,
+      term: editForm.term === "none" ? null : editForm.term,
+      course_source: editForm.course_source === "none" ? null : editForm.course_source,
+    };
+
+    setSavingJourneyId(course.row.id);
+    setEditError(null);
+    try {
+      await updateStudentCourseJourney(getDemoUserId(), course.row.id, payload);
+      await refreshStudentCourses();
+      cancelEditingCourse();
+      toast({ title: "Journey course updated" });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not update this journey course.";
+      // eslint-disable-next-line no-console
+      console.error("[CareerPlanner] student_courses update failed:", error);
+      toast({ title: "Could not update journey course", description: message, variant: "destructive" });
+    } finally {
+      setSavingJourneyId(null);
+    }
+  };
+
+  const removeJourneyCourse = async () => {
+    if (!pendingDeleteCourse) return;
+
+    setDeletingJourneyId(pendingDeleteCourse.row.id);
+    try {
+      await deleteStudentCourse(getDemoUserId(), pendingDeleteCourse.row.id);
+      await refreshStudentCourses();
+      if (editingCourseId === pendingDeleteCourse.row.id) {
+        cancelEditingCourse();
+      }
+      setPendingDeleteCourse(null);
+      toast({ title: "Removed from journey" });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not remove this course from your journey.";
+      // eslint-disable-next-line no-console
+      console.error("[CareerPlanner] student_courses delete failed:", error);
+      toast({ title: "Could not remove journey course", description: message, variant: "destructive" });
+    } finally {
+      setDeletingJourneyId(null);
+    }
   };
 
   return (
@@ -953,6 +1070,8 @@ const CareerPlanner = () => {
                             const courseKey = `student-${course.row.id}`;
                             const visibleSkills = course.evidence.slice(0, DEFAULT_VISIBLE_SKILLS);
                             const hiddenSkillCount = Math.max(course.evidence.length - DEFAULT_VISIBLE_SKILLS, 0);
+                            const isEditing = editingCourseId === course.row.id;
+                            const currentEditForm = isEditing ? editForm : null;
 
                             return (
                               <div key={course.row.id} className="rounded-md border border-border bg-background p-3">
@@ -961,28 +1080,174 @@ const CareerPlanner = () => {
                                     <p className="text-sm font-semibold text-foreground">{course.row.course_code}</p>
                                     <p className="text-sm text-muted-foreground leading-snug">{course.row.course_name || "Untitled course"}</p>
                                   </div>
-                                  <div className="flex flex-wrap gap-1.5 sm:justify-end">
-                                    {course.row.course_status && (
-                                      <Badge
-                                        variant={
-                                          course.row.course_status === "Completed"
-                                            ? "default"
-                                            : course.row.course_status === "Current"
-                                              ? "secondary"
-                                              : "outline"
-                                        }
-                                        className="w-fit"
+                                  <div className="flex flex-col gap-2 sm:items-end">
+                                    <div className="flex flex-wrap gap-1.5 sm:justify-end">
+                                      {course.row.course_status && (
+                                        <Badge
+                                          variant={
+                                            course.row.course_status === "Completed"
+                                              ? "default"
+                                              : course.row.course_status === "Current"
+                                                ? "secondary"
+                                                : "outline"
+                                          }
+                                          className="w-fit"
+                                        >
+                                          {course.row.course_status}
+                                        </Badge>
+                                      )}
+                                      {course.row.course_source && (
+                                        <Badge variant="outline" className="w-fit">
+                                          {course.row.course_source}
+                                        </Badge>
+                                      )}
+                                    </div>
+                                    <div className="flex flex-wrap gap-1.5 sm:justify-end">
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => (isEditing ? cancelEditingCourse() : startEditingCourse(course))}
+                                        disabled={savingJourneyId === course.row.id || deletingJourneyId === course.row.id}
                                       >
-                                        {course.row.course_status}
-                                      </Badge>
-                                    )}
-                                    {course.row.course_source && (
-                                      <Badge variant="outline" className="w-fit">
-                                        {course.row.course_source}
-                                      </Badge>
-                                    )}
+                                        <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                                        {isEditing ? "Cancel" : "Edit"}
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        className="text-destructive hover:text-destructive"
+                                        onClick={() => setPendingDeleteCourse(course)}
+                                        disabled={savingJourneyId === course.row.id || deletingJourneyId === course.row.id}
+                                      >
+                                        <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                                        Remove
+                                      </Button>
+                                    </div>
                                   </div>
                                 </div>
+                                {currentEditForm && (
+                                  <div className="mb-3 rounded-md border border-border bg-muted/30 p-3">
+                                    <div className="mb-3">
+                                      <p className="text-sm font-medium text-foreground">Edit journey details</p>
+                                      <p className="text-xs text-muted-foreground">
+                                        Course code and name stay read-only for this version.
+                                      </p>
+                                    </div>
+                                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                      <div>
+                                        <label htmlFor={`status-${course.row.id}`} className="text-xs font-medium text-foreground">
+                                          Status *
+                                        </label>
+                                        <Select
+                                          value={currentEditForm.course_status}
+                                          onValueChange={(value) =>
+                                            setEditForm((current) =>
+                                              current
+                                                ? { ...current, course_status: value as StudentJourneyEditForm["course_status"] }
+                                                : current,
+                                            )
+                                          }
+                                        >
+                                          <SelectTrigger id={`status-${course.row.id}`} className="mt-1">
+                                            <SelectValue />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            <SelectItem value="none">Choose a status</SelectItem>
+                                            {STUDENT_COURSE_STATUSES.map((status) => (
+                                              <SelectItem key={status} value={status}>
+                                                {status}
+                                              </SelectItem>
+                                            ))}
+                                          </SelectContent>
+                                        </Select>
+                                        {editError && <p className="mt-1 text-xs text-destructive">{editError}</p>}
+                                      </div>
+                                      <div>
+                                        <label htmlFor={`year-${course.row.id}`} className="text-xs font-medium text-foreground">
+                                          Academic year
+                                        </label>
+                                        <Input
+                                          id={`year-${course.row.id}`}
+                                          value={currentEditForm.academic_year}
+                                          onChange={(event) =>
+                                            setEditForm((current) =>
+                                              current ? { ...current, academic_year: event.target.value } : current,
+                                            )
+                                          }
+                                          placeholder="e.g. 2025-2026"
+                                          className="mt-1"
+                                        />
+                                      </div>
+                                      <div>
+                                        <label htmlFor={`term-${course.row.id}`} className="text-xs font-medium text-foreground">
+                                          Term
+                                        </label>
+                                        <Select
+                                          value={currentEditForm.term}
+                                          onValueChange={(value) =>
+                                            setEditForm((current) =>
+                                              current ? { ...current, term: value as StudentJourneyEditForm["term"] } : current,
+                                            )
+                                          }
+                                        >
+                                          <SelectTrigger id={`term-${course.row.id}`} className="mt-1">
+                                            <SelectValue />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            <SelectItem value="none">No term</SelectItem>
+                                            {STUDENT_COURSE_TERMS.map((term) => (
+                                              <SelectItem key={term} value={term}>
+                                                {term}
+                                              </SelectItem>
+                                            ))}
+                                          </SelectContent>
+                                        </Select>
+                                      </div>
+                                      <div>
+                                        <label htmlFor={`source-${course.row.id}`} className="text-xs font-medium text-foreground">
+                                          Course source
+                                        </label>
+                                        <Select
+                                          value={currentEditForm.course_source}
+                                          onValueChange={(value) =>
+                                            setEditForm((current) =>
+                                              current
+                                                ? { ...current, course_source: value as StudentJourneyEditForm["course_source"] }
+                                                : current,
+                                            )
+                                          }
+                                        >
+                                          <SelectTrigger id={`source-${course.row.id}`} className="mt-1">
+                                            <SelectValue />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            <SelectItem value="none">No source</SelectItem>
+                                            {STUDENT_COURSE_SOURCES.map((source) => (
+                                              <SelectItem key={source} value={source}>
+                                                {source}
+                                              </SelectItem>
+                                            ))}
+                                          </SelectContent>
+                                        </Select>
+                                      </div>
+                                    </div>
+                                    <div className="mt-3 flex flex-wrap gap-2">
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        onClick={() => saveJourneyEdit(course)}
+                                        disabled={savingJourneyId === course.row.id}
+                                      >
+                                        {savingJourneyId === course.row.id ? "Saving..." : "Save changes"}
+                                      </Button>
+                                      <Button type="button" variant="outline" size="sm" onClick={cancelEditingCourse}>
+                                        Cancel
+                                      </Button>
+                                    </div>
+                                  </div>
+                                )}
                                 {course.evidence.length > 0 ? (
                                   <div className="flex flex-wrap gap-1.5">
                                     {(expandedCourseSkills[courseKey] ? course.evidence : visibleSkills).map((skill) => (
@@ -1376,6 +1641,22 @@ const CareerPlanner = () => {
           </div>
         </section>
       </main>
+      <AlertDialog open={Boolean(pendingDeleteCourse)} onOpenChange={(open) => !open && setPendingDeleteCourse(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove from journey?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes the course from your journey only. It will not delete saved Course Mapper results or course evidence.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={Boolean(deletingJourneyId)}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={removeJourneyCourse} disabled={Boolean(deletingJourneyId)}>
+              {deletingJourneyId ? "Removing..." : "Remove from journey"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

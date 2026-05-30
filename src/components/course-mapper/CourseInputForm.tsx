@@ -16,6 +16,11 @@ import {
 import { searchCourses, type PublicCatalogueCourse } from "@/lib/catalogue";
 import type { CourseInput } from "@/lib/courseMapper/types";
 import type { StudentCourseSource, StudentCourseStatus, StudentCourseTerm } from "@/lib/studentCourses";
+import {
+  STUDENT_COURSE_SOURCES,
+  STUDENT_COURSE_STATUSES,
+  STUDENT_COURSE_TERMS,
+} from "@/lib/constants/studentJourney";
 
 const schema = z.object({
   university: z.string().trim().max(200).optional().default(""),
@@ -372,10 +377,11 @@ export const CourseInputForm = ({ loading, onSubmit, initialInput, onNewCourse }
                     <SelectValue placeholder="Choose a status" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Completed">Completed</SelectItem>
-                    <SelectItem value="Current">Current</SelectItem>
-                    <SelectItem value="Planned">Planned</SelectItem>
-                    <SelectItem value="Exploring">Exploring</SelectItem>
+                    {STUDENT_COURSE_STATUSES.map((status) => (
+                      <SelectItem key={status} value={status}>
+                        {status}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
                 {errors.journey && <p className="text-xs text-destructive mt-1">{errors.journey}</p>}
@@ -399,10 +405,11 @@ export const CourseInputForm = ({ loading, onSubmit, initialInput, onNewCourse }
                     <SelectValue placeholder="Optional" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Fall">Fall</SelectItem>
-                    <SelectItem value="Winter">Winter</SelectItem>
-                    <SelectItem value="Spring">Spring</SelectItem>
-                    <SelectItem value="Summer">Summer</SelectItem>
+                    {STUDENT_COURSE_TERMS.map((term) => (
+                      <SelectItem key={term} value={term}>
+                        {term}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -416,9 +423,11 @@ export const CourseInputForm = ({ loading, onSubmit, initialInput, onNewCourse }
                     <SelectValue placeholder="Optional" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Required">Required</SelectItem>
-                    <SelectItem value="Elective">Elective</SelectItem>
-                    <SelectItem value="Added by student">Added by student</SelectItem>
+                    {STUDENT_COURSE_SOURCES.map((source) => (
+                      <SelectItem key={source} value={source}>
+                        {source}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>

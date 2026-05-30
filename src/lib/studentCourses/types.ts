@@ -1,8 +1,14 @@
-export type StudentCourseTerm = "Fall" | "Winter" | "Spring" | "Summer";
+export type {
+  StudentCourseSource,
+  StudentCourseStatus,
+  StudentCourseTerm,
+} from "@/lib/constants/studentJourney";
 
-export type StudentCourseStatus = "Completed" | "Current" | "Planned" | "Exploring";
-
-export type StudentCourseSource = "Required" | "Elective" | "Added by student";
+import type {
+  StudentCourseSource,
+  StudentCourseStatus,
+  StudentCourseTerm,
+} from "@/lib/constants/studentJourney";
 
 export interface StudentCourseIdentityInput {
   university?: string | null;
@@ -20,6 +26,13 @@ export interface StudentCourseInput extends StudentCourseIdentityInput {
   selected_from_catalogue?: boolean;
   course_input_id?: string | null;
   latest_course_map_id?: string | null;
+}
+
+export interface StudentCourseJourneyUpdateInput {
+  academic_year?: string | null;
+  term?: StudentCourseTerm | null;
+  course_status: StudentCourseStatus;
+  course_source?: StudentCourseSource | null;
 }
 
 export interface StudentCourseRow {

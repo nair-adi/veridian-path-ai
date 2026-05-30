@@ -1,14 +1,8 @@
 import { externalSupabase } from "@/integrations/supabase/externalClient";
-import type { StudentCourseInput, StudentCourseRow, StudentCourseTerm } from "./types";
+import { STUDENT_COURSE_TERM_ORDER } from "@/lib/constants/studentJourney";
+import type { StudentCourseInput, StudentCourseJourneyUpdateInput, StudentCourseRow } from "./types";
 
 const supabase = externalSupabase;
-
-const termOrder: Record<StudentCourseTerm, number> = {
-  Fall: 0,
-  Winter: 1,
-  Spring: 2,
-  Summer: 3,
-};
 
 const normalizeIdentityPart = (value?: string | number | null) =>
   String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -49,8 +43,8 @@ const sortStudentCourses = (rows: StudentCourseRow[]) =>
     const yearCompare = normalizeIdentityPart(a.academic_year).localeCompare(normalizeIdentityPart(b.academic_year));
     if (yearCompare !== 0) return yearCompare;
 
-    const aTerm = a.term ? termOrder[a.term] : Number.MAX_SAFE_INTEGER;
-    const bTerm = b.term ? termOrder[b.term] : Number.MAX_SAFE_INTEGER;
+    const aTerm = a.term ? STUDENT_COURSE_TERM_ORDER[a.term] : Number.MAX_SAFE_INTEGER;
+    const bTerm = b.term ? STUDENT_COURSE_TERM_ORDER[b.term] : Number.MAX_SAFE_INTEGER;
     if (aTerm !== bTerm) return aTerm - bTerm;
 
     return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
@@ -163,4 +157,40 @@ export async function linkLatestCourseMap(
   if (error) throw error;
   if (!data) throw new Error("student_courses latest map link returned no row");
   return data as StudentCourseRow;
+}
+
+export async function updateStudentCourseJourney(
+  userId: string,
+  studentCourseId: string,
+  input: StudentCourseJourneyUpdateInput,
+) {
+  const { data, error } = await supabase
+    .from("student_courses")
+    .update({
+      academic_year: input.academic_year?.trim() || null,
+      term: input.term ?? null,
+      course_status: input.course_status,
+      course_source: input.course_source ?? null,
+    })
+    .eq("id", studentCourseId)
+    .eq("user_id", userId)
+    .select()
+    .single();
+
+  if (error) throw error;
+  if (!data) throw new Error("student_courses journey update returned no row");
+  return data as StudentCourseRow;
+}
+
+export async function deleteStudentCourse(userId: string, studentCourseId: string) {
+  const { data, error } = await supabase
+    .from("student_courses")
+    .delete()
+    .eq("id", studentCourseId)
+    .eq("user_id", userId)
+    .select("id")
+    .single();
+
+  if (error) throw error;
+  if (!data) throw new Error("student_courses delete returned no row");
 }

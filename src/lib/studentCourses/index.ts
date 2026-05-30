@@ -1,6 +1,7 @@
 export type {
   StudentCourseIdentityInput,
   StudentCourseInput,
+  StudentCourseJourneyUpdateInput,
   StudentCourseRow,
   StudentCourseSource,
   StudentCourseStatus,
@@ -8,8 +9,10 @@ export type {
 } from "./types";
 
 export {
+  deleteStudentCourse,
   linkLatestCourseMap,
   loadStudentCourses,
   normalizeStudentCourseIdentity,
+  updateStudentCourseJourney,
   upsertStudentCourse,
 } from "./storage";
