@@ -1,0 +1,56 @@
+import type { ProgramTemplate } from "@/lib/programTemplates";
+import type { StudentCourseTerm } from "@/lib/constants/studentJourney";
+
+export type EngineeringStage = "First Year" | "Discipline";
+
+export interface StudentProfileInput {
+  university: string;
+  faculty: string;
+  engineering_stage: EngineeringStage;
+  discipline?: string | null;
+  program?: string | null;
+  variant?: string | null;
+  start_academic_year: string;
+  start_term: StudentCourseTerm;
+  current_academic_year: string;
+  current_term: StudentCourseTerm;
+}
+
+export interface StudentProfileValidationResult {
+  valid: boolean;
+  errors: Record<string, string>;
+}
+
+export type ProgramTemplateMatchResult =
+  | {
+      status: "matched";
+      active_template_id: string;
+      template: ProgramTemplate;
+    }
+  | {
+      status: "pending-template";
+      active_template_id: null;
+      template: null;
+      reason: string;
+    };
+
+export type JourneyWindowTermKind = "past" | "current" | "future-preview";
+
+export interface JourneyWindowTerm {
+  academic_year: string;
+  term: StudentCourseTerm;
+  kind: JourneyWindowTermKind;
+}
+
+export interface JourneyWindow {
+  terms: JourneyWindowTerm[];
+  start: JourneyWindowTerm;
+  current: JourneyWindowTerm;
+  future: JourneyWindowTerm[];
+}
+
+export interface ProfileSetupStatus {
+  status: "complete" | "incomplete";
+  missing_fields: string[];
+  template_match: ProgramTemplateMatchResult;
+}
