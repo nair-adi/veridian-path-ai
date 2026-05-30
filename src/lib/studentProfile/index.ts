@@ -6,6 +6,8 @@ export type {
   ProfileSetupStatus,
   ProgramTemplateMatchResult,
   StudentProfileInput,
+  StudentProfileRow,
+  StudentProfileUpsertInput,
   StudentProfileValidationResult,
 } from "./types";
 
@@ -16,3 +18,9 @@ export {
   matchActiveProgramTemplate,
   validateStudentProfileInput,
 } from "./onboarding";
+
+export {
+  loadStudentProfile,
+  markOnboardingComplete,
+  upsertStudentProfile,
+} from "./storage";
