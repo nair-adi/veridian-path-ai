@@ -53,6 +53,11 @@ import {
   STUDENT_COURSE_STATUSES,
   STUDENT_COURSE_TERMS,
 } from "@/lib/constants/studentJourney";
+import {
+  getProgramTemplateCourses,
+  getProgramTemplates,
+  groupTemplateCoursesByYearTerm,
+} from "@/lib/programTemplates";
 import { toast } from "@/hooks/use-toast";
 
 type CourseStatus = "completed" | "current" | "planned";
@@ -849,6 +854,11 @@ const CareerPlanner = () => {
     : hasSavedCourseEvidence
       ? buildSavedProjectSuggestions(savedCourseEvidence)
       : nextBestProjects;
+  const programTemplatePreviews = getProgramTemplates().map((template) => ({
+    template,
+    courses: getProgramTemplateCourses(template.template_id),
+    groups: groupTemplateCoursesByYearTerm(template.template_id),
+  }));
 
   useEffect(() => {
     let active = true;
@@ -1456,6 +1466,79 @@ const CareerPlanner = () => {
               </div>
             </>
           )}
+        </section>
+
+        <section>
+          <div className="flex items-center gap-2 mb-4">
+            <BookOpen className="w-5 h-5 text-primary" />
+            <h3 className="text-xl font-semibold text-foreground">Program Templates</h3>
+          </div>
+          <div className="mb-4 rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
+            <p>
+              These templates are suggested starting points based on official source pages. You can adjust your actual journey separately.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {programTemplatePreviews.map(({ template, courses, groups }) => (
+              <Card key={template.template_id} className="p-4 shadow-[var(--shadow-card)]">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">
+                      {template.program} · {template.variant}
+                    </p>
+                    <p className="mt-1 text-sm text-muted-foreground">{template.university}</p>
+                    <p className="text-sm text-muted-foreground">{template.faculty}</p>
+                    <p className="text-sm text-muted-foreground">{template.department}</p>
+                  </div>
+                  <Badge variant="outline" className="w-fit">
+                    {template.calendar_year || "Source metadata"}
+                  </Badge>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <a
+                    href={template.source_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+                  >
+                    {template.source_label}
+                  </a>
+                  <Badge variant="secondary" className="w-fit">
+                    Read-only preview
+                  </Badge>
+                </div>
+
+                {courses.length === 0 ? (
+                  <p className="mt-3 text-sm text-muted-foreground">Course sequence pending verification.</p>
+                ) : (
+                  <div className="mt-3 space-y-2">
+                    <p className="text-sm text-muted-foreground">
+                      {courses.length} verified course row{courses.length === 1 ? "" : "s"} available.
+                    </p>
+                    {groups.map((group) => (
+                      <div
+                        key={`${template.template_id}-${group.recommended_year}-${group.recommended_term ?? "no-term"}`}
+                        className="rounded-md border border-border bg-background p-3"
+                      >
+                        <p className="text-xs font-medium text-muted-foreground">
+                          Year {group.recommended_year}
+                          {group.recommended_term ? ` · ${group.recommended_term}` : ""}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {group.courses.map((course) => (
+                            <Badge key={`${course.course_code}-${course.requirement_type}`} variant="outline" className="text-xs">
+                              {course.course_code}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            ))}
+          </div>
         </section>
 
         <section>
