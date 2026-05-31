@@ -1,5 +1,5 @@
 // External Supabase client for the user's own "veridian-path" project.
-// This is intentionally separate from the Lovable-managed client in client.ts.
+// This is intentionally separate from the generated app client in client.ts.
 // Only the Course Mapper storage layer should import from here.
 import { createClient } from "@supabase/supabase-js";
 

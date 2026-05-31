@@ -1,73 +1,41 @@
-# Welcome to your Lovable project
+# Veridian Path
 
-## Project info
+Veridian Path helps students turn their academic course journey into a flexible career roadmap. It connects courses, skills, pathway signals, missing skills, projects, electives, resume evidence, and interview evidence without requiring transcript or GPA upload for the core product.
 
-**URL**: https://lovable.dev/projects/70e67ed9-1373-4d7a-9d62-4fd354d97fd5
-
-## How can I edit this code?
-
-There are several ways of editing your application.
-
-**Use Lovable**
-
-Simply visit the [Lovable Project](https://lovable.dev/projects/70e67ed9-1373-4d7a-9d62-4fd354d97fd5) and start prompting.
-
-Changes made via Lovable will be committed automatically to this repo.
-
-**Use your preferred IDE**
-
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
-
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
-```
-
-**Edit a file directly in GitHub**
-
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
-
-**Use GitHub Codespaces**
-
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
-
-## What technologies are used for this project?
-
-This project is built with:
+## Tech Stack
 
 - Vite
-- TypeScript
 - React
+- TypeScript
 - shadcn-ui
 - Tailwind CSS
+- Supabase
 
-## How can I deploy this project?
+## Local Setup
 
-Simply open [Lovable](https://lovable.dev/projects/70e67ed9-1373-4d7a-9d62-4fd354d97fd5) and click on Share -> Publish.
+```sh
+npm install
+npm run dev
+npm run build
+npm run doctor
+```
 
-## Can I connect a custom domain to my Lovable project?
+## Key Docs
 
-Yes, you can!
+- [Veridian Context Capsule](docs/VERIDIAN_CONTEXT_CAPSULE.md)
+- [Product North Star](docs/VERIDIAN_PRODUCT_NORTH_STAR.md)
+- [Data Contract](docs/VERIDIAN_DATA_CONTRACT.md)
+- [AI Modes](docs/VERIDIAN_AI_MODES.md)
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+## Architecture Snapshot
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+- **Course Mapper** analyzes a single course and saves evidence-rich course maps.
+- **Career Planner** reads the editable student journey and shows cautious pathway signals, missing skills, and project ideas.
+- **student_courses** stores student-controlled journey rows. It is not an official transcript.
+- **student_profiles** stores onboarding/profile context and active template context.
+- **programTemplates** stores suggested program-template metadata and verified source references.
+- **Doctor checks** run with `npm run doctor` to catch common data-contract, source-registry, Supabase, and mock-leakage issues.
+
+## Privacy Position
+
+Veridian Path is privacy-first. Transcript and GPA upload are not required for the core product. The student journey is self-declared and editable, and program templates are suggested starting points rather than official student records.
