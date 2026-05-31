@@ -1,11 +1,18 @@
 import { externalSupabase } from "@/integrations/supabase/externalClient";
-import { matchActiveProgramTemplate, validateStudentProfileInput } from "./onboarding";
+import {
+  deriveEngineeringStageFromYearOfStudy,
+  matchActiveProgramTemplate,
+  validateStudentProfileInput,
+} from "./onboarding";
 import type { StudentProfileRow, StudentProfileUpsertInput } from "./types";
 
 const supabase = externalSupabase;
 
 const profilePayload = (userId: string, input: StudentProfileUpsertInput) => {
   const templateMatch = matchActiveProgramTemplate(input);
+  const engineeringStage = input.year_of_study
+    ? deriveEngineeringStageFromYearOfStudy(input.year_of_study)
+    : input.engineering_stage;
   const activeTemplateId =
     "active_template_id" in input
       ? input.active_template_id ?? null
@@ -17,7 +24,8 @@ const profilePayload = (userId: string, input: StudentProfileUpsertInput) => {
     user_id: userId,
     university: input.university,
     faculty: input.faculty,
-    engineering_stage: input.engineering_stage,
+    engineering_stage: engineeringStage,
+    year_of_study: input.year_of_study ?? null,
     discipline: input.discipline?.trim() || null,
     program: input.program?.trim() || null,
     variant: input.variant?.trim() || null,

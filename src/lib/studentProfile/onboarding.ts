@@ -2,6 +2,7 @@ import { STUDENT_COURSE_TERM_ORDER, STUDENT_COURSE_TERMS } from "@/lib/constants
 import { getProgramTemplates } from "@/lib/programTemplates";
 import type { StudentCourseTerm } from "@/lib/constants/studentJourney";
 import type {
+  EngineeringStage,
   JourneyWindow,
   JourneyWindowTerm,
   ProgramTemplateMatchResult,
@@ -9,6 +10,7 @@ import type {
   StudentProfileInput,
   StudentProfileValidationResult,
 } from "./types";
+import { STUDENT_PROFILE_YEARS_OF_STUDY } from "./types";
 
 const normalizeIdentityPart = (value?: string | null) =>
   String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -23,6 +25,20 @@ const parseAcademicYearStart = (academicYear: string) => {
 const academicYearFromStart = (startYear: number) => `${startYear}-${startYear + 1}`;
 
 const validateAcademicYear = (value: string) => parseAcademicYearStart(value) !== null;
+
+const validYearsOfStudy = new Set<string>(STUDENT_PROFILE_YEARS_OF_STUDY);
+
+export const deriveEngineeringStageFromYearOfStudy = (
+  yearOfStudy?: StudentProfileInput["year_of_study"],
+): EngineeringStage => (yearOfStudy === "First Year" ? "First Year" : "Discipline");
+
+const getEffectiveEngineeringStage = (input: StudentProfileInput): EngineeringStage | null => {
+  if (input.year_of_study) return deriveEngineeringStageFromYearOfStudy(input.year_of_study);
+  if (input.engineering_stage === "First Year" || input.engineering_stage === "Discipline") {
+    return input.engineering_stage;
+  }
+  return null;
+};
 
 const compareAcademicYearTerms = (
   leftYear: string,
@@ -53,10 +69,14 @@ const nextTerm = (academicYear: string, term: StudentCourseTerm): JourneyWindowT
 
 export const validateStudentProfileInput = (input: StudentProfileInput): StudentProfileValidationResult => {
   const errors: Record<string, string> = {};
+  const effectiveEngineeringStage = getEffectiveEngineeringStage(input);
 
   if (isBlank(input.university)) errors.university = "University is required.";
   if (isBlank(input.faculty)) errors.faculty = "Faculty is required.";
-  if (input.engineering_stage !== "First Year" && input.engineering_stage !== "Discipline") {
+  if (input.year_of_study && !validYearsOfStudy.has(input.year_of_study)) {
+    errors.year_of_study = "Year of study must be First Year, Second Year, Third Year, Fourth Year, or Fifth Year.";
+  }
+  if (!input.year_of_study && !effectiveEngineeringStage) {
     errors.engineering_stage = "Engineering stage must be First Year or Discipline.";
   }
   if (isBlank(input.start_academic_year)) {
@@ -70,7 +90,7 @@ export const validateStudentProfileInput = (input: StudentProfileInput): Student
     errors.current_academic_year = "Use academic year format YYYY-YYYY.";
   }
 
-  if (input.engineering_stage === "Discipline") {
+  if (effectiveEngineeringStage === "Discipline") {
     if (isBlank(input.program)) errors.program = "Program is required for discipline students.";
     if (isBlank(input.variant)) errors.variant = "Variant is required for discipline students.";
   }
@@ -105,7 +125,7 @@ export const matchActiveProgramTemplate = (input: StudentProfileInput): ProgramT
     };
   }
 
-  if (input.engineering_stage === "First Year") {
+  if (getEffectiveEngineeringStage(input) === "First Year") {
     return {
       status: "pending-template",
       active_template_id: null,

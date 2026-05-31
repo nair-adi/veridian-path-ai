@@ -18,6 +18,7 @@ const requiredFiles = [
 const constantsPath = "src/lib/constants/studentJourney.ts";
 const migrationPath = "supabase/migrations/20260528000000_create_student_courses.sql";
 const studentProfilesMigrationPath = "supabase/migrations/20260601000000_create_student_profiles.sql";
+const studentProfilesYearMigrationPath = "supabase/migrations/20260602000000_add_year_of_study_to_student_profiles.sql";
 const catalogueDir = "src/lib/catalogue";
 const eceCataloguePath = "src/lib/catalogue/ualberta/eceCatalog.ts";
 const externalClientPath = "src/integrations/supabase/externalClient.ts";
@@ -30,6 +31,8 @@ const expected = {
   statuses: ["Completed", "Current", "Planned", "Exploring"],
   sources: ["Required", "Elective", "Added by student"],
 };
+
+const expectedProfileYears = ["First Year", "Second Year", "Third Year", "Fourth Year", "Fifth Year"];
 
 const requiredSourceFields = [
   "source_id",
@@ -255,6 +258,49 @@ const checkStudentProfilesMigration = async () => {
   for (const check of checks) {
     if (check.ok) pass(`student_profiles migration ${check.label}.`);
     else fail(`student_profiles migration does not ${check.label}.`);
+  }
+
+  const yearMigration = await readText(studentProfilesYearMigrationPath).catch(() => "");
+  if (!yearMigration) {
+    fail(`student_profiles year_of_study migration is missing or unreadable: ${studentProfilesYearMigrationPath}`);
+    return;
+  }
+
+  pass(`student_profiles year_of_study migration exists: ${studentProfilesYearMigrationPath}`);
+
+  const yearChecks = [
+    {
+      label: "adds year_of_study column",
+      ok: containsPattern(yearMigration, /ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+year_of_study\s+text/i),
+    },
+    {
+      label: "checks allowed year_of_study values",
+      ok: yearMigration.includes("year_of_study") && containsAll(yearMigration, expectedProfileYears),
+    },
+    {
+      label: "backfills First Year from engineering_stage",
+      ok:
+        yearMigration.includes("engineering_stage = 'First Year'") &&
+        yearMigration.includes("THEN 'First Year'"),
+    },
+    {
+      label: "backfills Discipline as Second Year",
+      ok:
+        yearMigration.includes("engineering_stage = 'Discipline'") &&
+        yearMigration.includes("THEN 'Second Year'"),
+    },
+    {
+      label: "preserves engineering_stage",
+      ok:
+        yearMigration.includes("engineering_stage") &&
+        !containsPattern(yearMigration, /DROP\s+COLUMN\s+(IF\s+EXISTS\s+)?engineering_stage/i) &&
+        !containsPattern(yearMigration, /RENAME\s+COLUMN\s+engineering_stage/i),
+    },
+  ];
+
+  for (const check of yearChecks) {
+    if (check.ok) pass(`student_profiles year_of_study migration ${check.label}.`);
+    else fail(`student_profiles year_of_study migration does not ${check.label}.`);
   }
 };
 
@@ -551,7 +597,7 @@ const checkLiveSupabase = async (config) => {
 
   const { data: profileRows, error: profileError } = await supabase
     .from("student_profiles")
-    .select("id,user_id,university,faculty,engineering_stage,program,variant,active_template_id,start_academic_year,start_term,current_academic_year,current_term,onboarding_completed_at")
+    .select("id,user_id,university,faculty,engineering_stage,year_of_study,program,variant,active_template_id,start_academic_year,start_term,current_academic_year,current_term,onboarding_completed_at")
     .limit(200);
 
   if (profileError) {
@@ -563,10 +609,12 @@ const checkLiveSupabase = async (config) => {
   pass(`Live student_profiles read returned ${profiles.length} row(s).`);
 
   const validStages = new Set(["First Year", "Discipline"]);
+  const validProfileYears = new Set(expectedProfileYears);
   const validProfileTerms = new Set(expected.terms);
   const profileUserIds = new Map();
   let missingRequiredProfileFields = 0;
   let invalidProfileEnums = 0;
+  let invalidProfileYears = 0;
 
   for (const profile of profiles) {
     if (!String(profile.user_id ?? "").trim()) missingRequiredProfileFields += 1;
@@ -575,6 +623,7 @@ const checkLiveSupabase = async (config) => {
     if (!String(profile.start_academic_year ?? "").trim()) missingRequiredProfileFields += 1;
     if (!String(profile.current_academic_year ?? "").trim()) missingRequiredProfileFields += 1;
     if (!validStages.has(profile.engineering_stage)) invalidProfileEnums += 1;
+    if (profile.year_of_study != null && !validProfileYears.has(profile.year_of_study)) invalidProfileYears += 1;
     if (!validProfileTerms.has(profile.start_term)) invalidProfileEnums += 1;
     if (!validProfileTerms.has(profile.current_term)) invalidProfileEnums += 1;
 
@@ -589,6 +638,9 @@ const checkLiveSupabase = async (config) => {
 
   if (invalidProfileEnums > 0) warn(`${invalidProfileEnums} student_profiles stage/term value(s) are outside canonical values.`);
   else pass("Live student_profiles stage and term values match canonical values.");
+
+  if (invalidProfileYears > 0) warn(`${invalidProfileYears} student_profiles year_of_study value(s) are outside allowed values.`);
+  else pass("Live student_profiles year_of_study values match allowed values when present.");
 
   if (duplicateProfileUsers > 0) warn(`${duplicateProfileUsers} duplicate student_profiles user_id group(s) detected.`);
   else pass("No duplicate student_profiles user_id groups detected in sampled rows.");

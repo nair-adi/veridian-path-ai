@@ -55,9 +55,22 @@ import {
 } from "@/lib/constants/studentJourney";
 import {
   getProgramTemplateCourses,
+  getProgramTemplateSources,
   getProgramTemplates,
   groupTemplateCoursesByYearTerm,
 } from "@/lib/programTemplates";
+import {
+  loadStudentProfile,
+  matchActiveProgramTemplate,
+  upsertStudentProfile,
+  type StudentProfileRow,
+  type StudentProfileUpsertInput,
+} from "@/lib/studentProfile";
+import {
+  STUDENT_PROFILE_YEARS_OF_STUDY,
+  type StudentProfileYearOfStudy,
+} from "@/lib/studentProfile/types";
+import { deriveEngineeringStageFromYearOfStudy } from "@/lib/studentProfile/onboarding";
 import { toast } from "@/hooks/use-toast";
 
 type CourseStatus = "completed" | "current" | "planned";
@@ -150,6 +163,24 @@ interface StudentJourneyEditForm {
   course_source: StudentCourseSource | "none";
 }
 
+type ProfileForm = Omit<StudentProfileUpsertInput, "program" | "variant" | "discipline"> & {
+  program: string | null;
+  variant: string | null;
+  discipline: string | null;
+};
+
+interface ProfileProgramPathwayOption {
+  id: string;
+  label: string;
+  program: string;
+  variant: string;
+  templateId?: string;
+  calendarYear?: string | null;
+  catoid?: string | null;
+  confidence?: string;
+  sourceRank: number;
+}
+
 const statusStyle: Record<CourseStatus, string> = {
   completed: "bg-primary text-primary-foreground",
   current: "bg-secondary text-secondary-foreground",
@@ -179,10 +210,99 @@ const evidenceStateVariant = (
 const DEFAULT_VISIBLE_COURSES = 4;
 const DEFAULT_VISIBLE_SKILLS = 4;
 
+const yearOfStudyFromProfile = (profile: StudentProfileRow): StudentProfileYearOfStudy =>
+  profile.year_of_study ?? (profile.engineering_stage === "First Year" ? "First Year" : "Second Year");
+
+const defaultProfileForm = (): ProfileForm => ({
+  university: "University of Alberta",
+  faculty: "Faculty of Engineering",
+  engineering_stage: "First Year",
+  year_of_study: "First Year",
+  discipline: null,
+  program: null,
+  variant: null,
+  start_academic_year: "",
+  start_term: "Fall",
+  current_academic_year: "",
+  current_term: "Fall",
+});
+
+const profileRowToForm = (profile: StudentProfileRow): ProfileForm => ({
+  university: profile.university,
+  faculty: profile.faculty,
+  engineering_stage: profile.engineering_stage,
+  year_of_study: yearOfStudyFromProfile(profile),
+  discipline: profile.discipline,
+  program: profile.program,
+  variant: profile.variant,
+  start_academic_year: profile.start_academic_year,
+  start_term: profile.start_term,
+  current_academic_year: profile.current_academic_year,
+  current_term: profile.current_term,
+  active_template_id: profile.active_template_id,
+  onboarding_completed_at: profile.onboarding_completed_at,
+});
+
 const normalizeIdentityPart = (value?: string | number | null) =>
   String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
 const uniqueItems = (items: string[]) => Array.from(new Set(items.filter(Boolean)));
+
+const programPathwayKey = (program?: string | null, variant?: string | null) =>
+  `${normalizeIdentityPart(program)}|${normalizeIdentityPart(variant)}`;
+
+const isDisciplineProgramPathway = (program?: string | null, variant?: string | null) => {
+  const normalizedProgram = normalizeIdentityPart(program);
+  const normalizedVariant = normalizeIdentityPart(variant);
+
+  if (normalizedVariant === "qualifying year") return false;
+  if (normalizedProgram === "bachelor of science in engineering" && normalizedVariant !== "qualifying year") return false;
+
+  return true;
+};
+
+const normalizeProgramPathwayVariant = (variant: string, isCoopProgram: boolean) => {
+  const normalizedVariant = variant.trim();
+  const variantWithoutBase = normalizedVariant.replace(/\s*\(base\)$/i, "").trim();
+
+  if (isCoopProgram && /^base$/i.test(normalizedVariant)) return "Co-op";
+  if (/^traditional$/i.test(variantWithoutBase)) return "Traditional";
+  if (isCoopProgram && /^software option$/i.test(normalizedVariant)) return "Software Co-op";
+  if (/^nanoscale system design option$/i.test(normalizedVariant)) return "Nano";
+
+  const planMatch = normalizedVariant.match(/^(Plan\s+[IVX]+)\s*-\s*(.+)$/i);
+  if (isCoopProgram && planMatch) return `Co-op ${planMatch[1]} — ${planMatch[2]}`;
+  if (isCoopProgram && /^Plan\s+[IVX]+$/i.test(normalizedVariant)) return `Co-op ${normalizedVariant}`;
+  if (isCoopProgram && /Option$/i.test(variantWithoutBase)) return `Co-op — ${variantWithoutBase}`;
+
+  return variantWithoutBase;
+};
+
+const programPathwayLabel = (program?: string | null, variant?: string | null) =>
+  (() => {
+    const rawProgram = program?.trim() ?? "";
+    const rawVariant = variant?.trim() ?? "";
+    if (!rawProgram && !rawVariant) return "";
+
+    const programWithoutDegree = rawProgram.replace(/^Bachelor of Science in\s+/i, "").trim();
+    const isCoopProgram = /\sCo-op$/i.test(programWithoutDegree);
+    const displayProgram = programWithoutDegree.replace(/\sCo-op$/i, "").trim();
+    const displayVariant = rawVariant ? normalizeProgramPathwayVariant(rawVariant, isCoopProgram) : "";
+
+    return [displayProgram, displayVariant].filter(Boolean).join(" — ");
+  })();
+
+const profileProgramPathwayOptionScore = (option: ProfileProgramPathwayOption) => {
+  if (option.templateId) return 500;
+
+  let score = 0;
+  if (option.catoid === "69" || option.calendarYear === "2026-2027") score += 100;
+  if (option.confidence === "high") score += 50;
+  if (option.catoid === "56") score -= 10;
+  score -= option.sourceRank / 1000;
+
+  return score;
+};
 
 const matchingEvidence = (course: SavedCourseEvidence, phrases: string[]) => {
   const normalizedPhrases = phrases.map(normalizeIdentityPart);
@@ -828,8 +948,13 @@ const CareerPlanner = () => {
   const [expandedSemesters, setExpandedSemesters] = useState<Record<string, boolean>>({});
   const [expandedCourseSkills, setExpandedCourseSkills] = useState<Record<string, boolean>>({});
   const [expandedPathways, setExpandedPathways] = useState<Record<string, boolean>>({});
-  const [savedCourseMaps, setSavedCourseMaps] = useState<SavedCourseMapRow[]>([]);
-  const [studentCourses, setStudentCourses] = useState<StudentCourseRow[]>([]);
+  const [savedCourseMaps, setSavedCourseMaps] = useState<SavedCourseMapRow[] | null>(null);
+  const [studentCourses, setStudentCourses] = useState<StudentCourseRow[] | null>(null);
+  const [studentProfile, setStudentProfile] = useState<StudentProfileRow | null>(null);
+  const [profileForm, setProfileForm] = useState<ProfileForm>(defaultProfileForm);
+  const [isEditingProfile, setIsEditingProfile] = useState(true);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<StudentJourneyEditForm | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
@@ -837,19 +962,30 @@ const CareerPlanner = () => {
   const [pendingDeleteCourse, setPendingDeleteCourse] = useState<StudentJourneyCourse | null>(null);
   const [deletingJourneyId, setDeletingJourneyId] = useState<string | null>(null);
   const selectedWhatIf = whatIfCourses.find((course) => course.id === selectedWhatIfId) ?? whatIfCourses[0];
-  const savedCourseEvidence = savedRowsToCourseEvidence(savedCourseMaps);
-  const hasStudentJourney = studentCourses.length > 0;
-  const studentJourneyGroups = groupStudentCourses(studentCourses, savedCourseMaps);
-  const studentJourneyEvidence = studentCoursesToEvidence(studentCourses, savedCourseMaps);
-  const hasSavedCourseEvidence = savedCourseEvidence.length > 0;
-  const displayedEvidence = hasStudentJourney ? studentJourneyEvidence : savedCourseEvidence;
+  const isJourneyDataLoading = savedCourseMaps === null || studentCourses === null;
+  const loadedSavedCourseMaps = savedCourseMaps ?? [];
+  const loadedStudentCourses = studentCourses ?? [];
+  const savedCourseEvidence = isJourneyDataLoading ? [] : savedRowsToCourseEvidence(loadedSavedCourseMaps);
+  const hasStudentJourney = !isJourneyDataLoading && loadedStudentCourses.length > 0;
+  const studentJourneyGroups = isJourneyDataLoading
+    ? []
+    : groupStudentCourses(loadedStudentCourses, loadedSavedCourseMaps);
+  const studentJourneyEvidence = isJourneyDataLoading
+    ? []
+    : studentCoursesToEvidence(loadedStudentCourses, loadedSavedCourseMaps);
+  const hasSavedCourseEvidence = !isJourneyDataLoading && savedCourseEvidence.length > 0;
+  const displayedEvidence = isJourneyDataLoading ? [] : hasStudentJourney ? studentJourneyEvidence : savedCourseEvidence;
   const hasDisplayedCourseEvidence = displayedEvidence.length > 0;
-  const displayedPathwaySignals = hasStudentJourney
+  const displayedPathwaySignals = isJourneyDataLoading
+    ? []
+    : hasStudentJourney
     ? buildSavedPathwaySignals(studentJourneyEvidence)
     : hasSavedCourseEvidence
       ? buildSavedPathwaySignals(savedCourseEvidence)
       : pathwaySignals;
-  const displayedProjects = hasStudentJourney
+  const displayedProjects = isJourneyDataLoading
+    ? []
+    : hasStudentJourney
     ? buildSavedProjectSuggestions(studentJourneyEvidence)
     : hasSavedCourseEvidence
       ? buildSavedProjectSuggestions(savedCourseEvidence)
@@ -859,6 +995,51 @@ const CareerPlanner = () => {
     courses: getProgramTemplateCourses(template.template_id),
     groups: groupTemplateCoursesByYearTerm(template.template_id),
   }));
+  const profileTemplateSources = getProgramTemplateSources();
+  const profileProgramPathwayOptions = (() => {
+    const options = new Map<string, ProfileProgramPathwayOption>();
+    const upsertOption = (option: ProfileProgramPathwayOption) => {
+      const key = normalizeIdentityPart(option.label);
+      const current = options.get(key);
+      if (!current || profileProgramPathwayOptionScore(option) > profileProgramPathwayOptionScore(current)) {
+        options.set(key, option);
+      }
+    };
+
+    profileTemplateSources.forEach((source, index) => {
+      if (!isDisciplineProgramPathway(source.program, source.variant)) return;
+
+      upsertOption({
+        id: source.source_id,
+        label: programPathwayLabel(source.program, source.variant),
+        program: source.program,
+        variant: source.variant,
+        calendarYear: source.calendar_year,
+        catoid: source.catoid,
+        confidence: source.confidence,
+        sourceRank: index,
+      });
+    });
+
+    programTemplatePreviews.forEach(({ template }, index) => {
+      upsertOption({
+        id: template.template_id,
+        label: programPathwayLabel(template.program, template.variant),
+        program: template.program,
+        variant: template.variant,
+        templateId: template.template_id,
+        calendarYear: template.calendar_year,
+        sourceRank: index,
+      });
+    });
+
+    return Array.from(options.values()).sort((left, right) => left.label.localeCompare(right.label));
+  })();
+  const selectedProgramPathwayId =
+    profileProgramPathwayOptions.find(
+      (option) => programPathwayKey(option.program, option.variant) === programPathwayKey(profileForm.program, profileForm.variant),
+    )?.id ?? "none";
+  const profileTemplateMatch = matchActiveProgramTemplate(profileForm);
 
   useEffect(() => {
     let active = true;
@@ -890,6 +1071,26 @@ const CareerPlanner = () => {
         console.error("[CareerPlanner] Could not load student_courses:", error);
         if (active) {
           setStudentCourses([]);
+        }
+      }
+
+      try {
+        const profile = await loadStudentProfile(userId);
+        if (active) {
+          setStudentProfile(profile);
+          setProfileForm(profile ? profileRowToForm(profile) : defaultProfileForm());
+          setIsEditingProfile(!profile);
+          setProfileError(null);
+        }
+      } catch (error) {
+        // Keep the rest of Career Planner usable if profile setup cannot load.
+        // eslint-disable-next-line no-console
+        console.error("[CareerPlanner] Could not load student profile:", error);
+        if (active) {
+          setStudentProfile(null);
+          setProfileForm(defaultProfileForm());
+          setIsEditingProfile(true);
+          setProfileError("Could not load your profile setup.");
         }
       }
     };
@@ -992,6 +1193,57 @@ const CareerPlanner = () => {
     }
   };
 
+  const saveStudentProfile = async () => {
+    setIsSavingProfile(true);
+    setProfileError(null);
+
+    const yearOfStudy = profileForm.year_of_study ?? "First Year";
+    const engineeringStage = deriveEngineeringStageFromYearOfStudy(yearOfStudy);
+    const {
+      active_template_id: _activeTemplateId,
+      program: formProgram,
+      variant: formVariant,
+      ...profileFormBase
+    } = profileForm;
+    const payload: StudentProfileUpsertInput = {
+      ...profileFormBase,
+      year_of_study: yearOfStudy,
+      engineering_stage: engineeringStage,
+      discipline: profileForm.discipline?.trim() || null,
+      program: engineeringStage === "First Year" ? null : formProgram,
+      variant: engineeringStage === "First Year" ? null : formVariant,
+      ...(engineeringStage === "First Year" ? { active_template_id: null } : {}),
+    };
+
+    try {
+      await upsertStudentProfile(getDemoUserId(), payload);
+      const profile = await loadStudentProfile(getDemoUserId());
+      setStudentProfile(profile);
+      setProfileForm(profile ? profileRowToForm(profile) : defaultProfileForm());
+      setIsEditingProfile(!profile);
+      toast({ title: "Student profile saved" });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not save your student profile.";
+      // eslint-disable-next-line no-console
+      console.error("[CareerPlanner] student profile save failed:", error);
+      setProfileError(message);
+      toast({ title: "Could not save student profile", description: message, variant: "destructive" });
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
+
+  const cancelStudentProfileEdit = () => {
+    if (!studentProfile) {
+      setIsEditingProfile(true);
+      return;
+    }
+
+    setProfileForm(profileRowToForm(studentProfile));
+    setProfileError(null);
+    setIsEditingProfile(false);
+  };
+
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b border-border bg-card">
@@ -1025,7 +1277,9 @@ const CareerPlanner = () => {
               <h2 className="text-3xl font-bold text-foreground">Course Journey Intelligence</h2>
             </div>
             <p className="text-muted-foreground max-w-3xl">
-              {hasStudentJourney
+              {isJourneyDataLoading
+                ? "Loading your profile and course journey context."
+                : hasStudentJourney
                 ? "See how courses you explicitly added to your journey connect to saved course evidence, cautious pathway signals, missing skills, and applied project opportunities."
                 : hasSavedCourseEvidence
                 ? "See how saved course evidence from Course Mapper supports exploration toward cautious pathway signals, missing skills, and applied project opportunities."
@@ -1040,11 +1294,266 @@ const CareerPlanner = () => {
         </section>
 
         <section>
+          <Card className="p-5 shadow-[var(--shadow-card)]">
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Compass className="w-5 h-5 text-primary" />
+                  <h3 className="text-xl font-semibold text-foreground">
+                    {studentProfile ? "Student Profile" : "Profile Setup"}
+                  </h3>
+                </div>
+                <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
+                  This is profile context for planning only. It does not create a course journey, prove enrollment, or mark courses completed/current/planned.
+                </p>
+              </div>
+              {studentProfile && !isEditingProfile && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setIsEditingProfile(true)}>
+                  <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                  Edit
+                </Button>
+              )}
+            </div>
+
+            {isEditingProfile ? (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+                  <div>
+                    <label htmlFor="profile-university" className="text-xs font-medium text-foreground">
+                      University
+                    </label>
+                    <Input
+                      id="profile-university"
+                      value={profileForm.university}
+                      onChange={(event) =>
+                        setProfileForm((current) => ({ ...current, university: event.target.value }))
+                      }
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="profile-faculty" className="text-xs font-medium text-foreground">
+                      Faculty
+                    </label>
+                    <Input
+                      id="profile-faculty"
+                      value={profileForm.faculty}
+                      onChange={(event) =>
+                        setProfileForm((current) => ({ ...current, faculty: event.target.value }))
+                      }
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="profile-year-of-study" className="text-xs font-medium text-foreground">
+                      Year of study
+                    </label>
+                    <Select
+                      value={profileForm.year_of_study ?? "First Year"}
+                      onValueChange={(value) =>
+                        setProfileForm((current) => ({
+                          ...current,
+                          year_of_study: value as StudentProfileYearOfStudy,
+                          engineering_stage: deriveEngineeringStageFromYearOfStudy(value as StudentProfileYearOfStudy),
+                          program: value === "First Year" ? null : current.program,
+                          variant: value === "First Year" ? null : current.variant,
+                          active_template_id: value === "First Year" ? null : current.active_template_id,
+                        }))
+                      }
+                    >
+                      <SelectTrigger id="profile-year-of-study" className="mt-1">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {STUDENT_PROFILE_YEARS_OF_STUDY.map((year) => (
+                          <SelectItem key={year} value={year}>
+                            {year}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {deriveEngineeringStageFromYearOfStudy(profileForm.year_of_study ?? "First Year") === "First Year" ? (
+                    <div className="rounded-md border border-border bg-muted/30 p-3 text-sm text-muted-foreground">
+                      No discipline selected yet.
+                    </div>
+                  ) : (
+                    <div>
+                      <label htmlFor="profile-program-pathway" className="text-xs font-medium text-foreground">
+                        Program / Pathway *
+                      </label>
+                      <Select
+                        value={selectedProgramPathwayId}
+                        onValueChange={(value) => {
+                          const option = profileProgramPathwayOptions.find((item) => item.id === value);
+                          setProfileForm((current) => ({
+                            ...current,
+                            program: option?.program ?? null,
+                            variant: option?.variant ?? null,
+                            active_template_id: option?.templateId ?? null,
+                          }));
+                        }}
+                      >
+                        <SelectTrigger id="profile-program-pathway" className="mt-1">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">Choose a program / pathway</SelectItem>
+                          {profileProgramPathwayOptions.map((option) => (
+                            <SelectItem key={option.id} value={option.id}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                  <div>
+                    <label htmlFor="profile-start-year" className="text-xs font-medium text-foreground">
+                      Start academic year
+                    </label>
+                    <Input
+                      id="profile-start-year"
+                      value={profileForm.start_academic_year}
+                      onChange={(event) =>
+                        setProfileForm((current) => ({ ...current, start_academic_year: event.target.value }))
+                      }
+                      placeholder="e.g. 2026-2027"
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="profile-start-term" className="text-xs font-medium text-foreground">
+                      Start term
+                    </label>
+                    <Select
+                      value={profileForm.start_term}
+                      onValueChange={(value) =>
+                        setProfileForm((current) => ({ ...current, start_term: value as StudentCourseTerm }))
+                      }
+                    >
+                      <SelectTrigger id="profile-start-term" className="mt-1">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {STUDENT_COURSE_TERMS.map((term) => (
+                          <SelectItem key={term} value={term}>
+                            {term}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <label htmlFor="profile-current-year" className="text-xs font-medium text-foreground">
+                      Current academic year
+                    </label>
+                    <Input
+                      id="profile-current-year"
+                      value={profileForm.current_academic_year}
+                      onChange={(event) =>
+                        setProfileForm((current) => ({ ...current, current_academic_year: event.target.value }))
+                      }
+                      placeholder="e.g. 2026-2027"
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="profile-current-term" className="text-xs font-medium text-foreground">
+                      Current term
+                    </label>
+                    <Select
+                      value={profileForm.current_term}
+                      onValueChange={(value) =>
+                        setProfileForm((current) => ({ ...current, current_term: value as StudentCourseTerm }))
+                      }
+                    >
+                      <SelectTrigger id="profile-current-term" className="mt-1">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {STUDENT_COURSE_TERMS.map((term) => (
+                          <SelectItem key={term} value={term}>
+                            {term}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="rounded-md border border-border bg-muted/30 p-3 text-sm text-muted-foreground">
+                  {profileTemplateMatch.status === "matched" ? (
+                    <p>
+                      Active template preview: <span className="font-medium text-foreground">{profileTemplateMatch.active_template_id}</span>
+                    </p>
+                  ) : (
+                    <p>Template pending verification or not matched yet.</p>
+                  )}
+                </div>
+
+                {profileError && <p className="text-sm text-destructive">{profileError}</p>}
+
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" onClick={saveStudentProfile} disabled={isSavingProfile}>
+                    {isSavingProfile ? "Saving..." : "Save profile"}
+                  </Button>
+                  {studentProfile && (
+                    <Button type="button" variant="outline" onClick={cancelStudentProfileEdit} disabled={isSavingProfile}>
+                      Cancel
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ) : studentProfile ? (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+                  {(() => {
+                    const profileYear = yearOfStudyFromProfile(studentProfile);
+                    const profileStage = deriveEngineeringStageFromYearOfStudy(profileYear);
+                    const profileProgramPathway = programPathwayLabel(studentProfile.program, studentProfile.variant);
+                    const summaryItems = [
+                      ["University", studentProfile.university],
+                      ["Faculty", studentProfile.faculty],
+                      ["Year of study", profileYear],
+                      profileStage === "First Year"
+                        ? ["Discipline", "No discipline selected yet"]
+                        : ["Program / Pathway", profileProgramPathway || "Not selected"],
+                      ["Start", `${studentProfile.start_term} ${studentProfile.start_academic_year}`],
+                      ["Current", `${studentProfile.current_term} ${studentProfile.current_academic_year}`],
+                    ];
+
+                    return summaryItems.map(([label, value]) => (
+                      <div key={label} className="rounded-md border border-border bg-background p-3">
+                        <p className="text-xs font-medium text-muted-foreground">{label}</p>
+                        <p className="mt-1 text-sm font-semibold text-foreground">{value}</p>
+                      </div>
+                    ));
+                  })()}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {studentProfile.active_template_id ? (
+                    <Badge variant="secondary">Active template: {studentProfile.active_template_id}</Badge>
+                  ) : (
+                    <Badge variant="outline">Template pending verification or not matched yet</Badge>
+                  )}
+                  <Badge variant="outline">Profile context only</Badge>
+                </div>
+              </div>
+            ) : null}
+          </Card>
+        </section>
+
+        <section>
           <div className="flex items-center gap-2 mb-4">
             <BookOpen className="w-5 h-5 text-primary" />
             <h3 className="text-xl font-semibold text-foreground">My Course Journey</h3>
           </div>
-          {hasStudentJourney ? (
+          {isJourneyDataLoading ? (
+            <Card className="p-5 shadow-[var(--shadow-card)]">
+              <p className="text-sm text-muted-foreground">Loading your course journey...</p>
+            </Card>
+          ) : hasStudentJourney ? (
             <div className="space-y-4">
               <div className="rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
                 <p>

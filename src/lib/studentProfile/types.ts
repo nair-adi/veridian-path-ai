@@ -3,10 +3,21 @@ import type { StudentCourseTerm } from "@/lib/constants/studentJourney";
 
 export type EngineeringStage = "First Year" | "Discipline";
 
+export const STUDENT_PROFILE_YEARS_OF_STUDY = [
+  "First Year",
+  "Second Year",
+  "Third Year",
+  "Fourth Year",
+  "Fifth Year",
+] as const;
+
+export type StudentProfileYearOfStudy = (typeof STUDENT_PROFILE_YEARS_OF_STUDY)[number];
+
 export interface StudentProfileInput {
   university: string;
   faculty: string;
   engineering_stage: EngineeringStage;
+  year_of_study?: StudentProfileYearOfStudy | null;
   discipline?: string | null;
   program?: string | null;
   variant?: string | null;
@@ -27,6 +38,7 @@ export interface StudentProfileRow {
   university: string;
   faculty: string;
   engineering_stage: EngineeringStage;
+  year_of_study: StudentProfileYearOfStudy | null;
   discipline: string | null;
   program: string | null;
   variant: string | null;
