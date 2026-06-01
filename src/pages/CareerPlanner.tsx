@@ -58,8 +58,10 @@ import {
   getProgramTemplateSources,
   getProgramTemplates,
   groupTemplateCoursesByYearTerm,
+  type ProgramTemplateCourse,
 } from "@/lib/programTemplates";
 import {
+  buildJourneyWindow,
   loadStudentProfile,
   matchActiveProgramTemplate,
   upsertStudentProfile,
@@ -153,6 +155,10 @@ interface StudentJourneyGroup {
   id: string;
   name: string;
   note?: string;
+  academic_year?: string | null;
+  term?: StudentCourseTerm | null;
+  kind?: "past" | "current" | "future-preview" | "outside-profile" | "unscheduled";
+  suggestedCourses?: ProgramTemplateCourse[];
   courses: StudentJourneyCourse[];
 }
 
@@ -247,6 +253,11 @@ const normalizeIdentityPart = (value?: string | number | null) =>
   String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
 const uniqueItems = (items: string[]) => Array.from(new Set(items.filter(Boolean)));
+
+const parseAcademicYearStart = (academicYear?: string | null) => {
+  const match = String(academicYear ?? "").trim().match(/^(\d{4})\s*[-–]\s*(\d{4})$/);
+  return match ? Number(match[1]) : null;
+};
 
 const programPathwayKey = (program?: string | null, variant?: string | null) =>
   `${normalizeIdentityPart(program)}|${normalizeIdentityPart(variant)}`;
@@ -433,6 +444,93 @@ const groupStudentCourses = (courses: StudentCourseRow[], savedRows: SavedCourse
       evidenceId: match?.id ?? null,
     });
   });
+
+  return Array.from(groups.values());
+};
+
+const termGroupId = (academicYear: string, term: StudentCourseTerm) => `${academicYear}-${term}`;
+
+const makeStudentJourneyCourse = (
+  course: StudentCourseRow,
+  savedRows: SavedCourseMapRow[],
+): StudentJourneyCourse => {
+  const match = findSavedMapForStudentCourse(course, savedRows);
+  return {
+    row: course,
+    evidence: match ? uniqueItems(match.skills || []) : [],
+    evidenceId: match?.id ?? null,
+  };
+};
+
+const buildProfileJourneySkeletonGroups = (
+  profile: StudentProfileRow,
+  courses: StudentCourseRow[],
+  savedRows: SavedCourseMapRow[],
+  templateCourses: ProgramTemplateCourse[],
+): StudentJourneyGroup[] => {
+  const journeyWindow = buildJourneyWindow(profile);
+  const groups = new Map<string, StudentJourneyGroup>();
+
+  journeyWindow.terms.forEach((term) => {
+    const id = termGroupId(term.academic_year, term.term);
+    groups.set(id, {
+      id,
+      name: `${term.academic_year} ${term.term}`,
+      academic_year: term.academic_year,
+      term: term.term,
+      kind: term.kind,
+      courses: [],
+      suggestedCourses: [],
+    });
+  });
+
+  courses.forEach((course) => {
+    if (!course.academic_year || !course.term) return;
+
+    const id = termGroupId(course.academic_year, course.term);
+    if (!groups.has(id)) {
+      groups.set(id, {
+        id,
+        name: `${course.academic_year} ${course.term}`,
+        academic_year: course.academic_year,
+        term: course.term,
+        kind: "outside-profile",
+        note: "This term contains explicitly added courses outside your current profile timeline.",
+        courses: [],
+        suggestedCourses: [],
+      });
+    }
+
+    groups.get(id)?.courses.push(makeStudentJourneyCourse(course, savedRows));
+  });
+
+  const startYear = parseAcademicYearStart(profile.start_academic_year);
+  if (startYear !== null) {
+    templateCourses.forEach((course) => {
+      groups.forEach((group) => {
+        if (!group.academic_year || !group.term) return;
+        const groupStartYear = parseAcademicYearStart(group.academic_year);
+        if (groupStartYear === null) return;
+
+        const recommendedYear = groupStartYear - startYear + 1;
+        if (course.recommended_year === recommendedYear && course.recommended_term === group.term) {
+          group.suggestedCourses?.push(course);
+        }
+      });
+    });
+  }
+
+  const unscheduledCourses = courses.filter((course) => !course.academic_year || !course.term);
+  if (unscheduledCourses.length > 0) {
+    groups.set("unscheduled-exploring", {
+      id: "unscheduled-exploring",
+      name: "Unscheduled / Exploring",
+      kind: "unscheduled",
+      note: "Courses here were explicitly added to your journey but do not yet have a year and term.",
+      courses: unscheduledCourses.map((course) => makeStudentJourneyCourse(course, savedRows)),
+      suggestedCourses: [],
+    });
+  }
 
   return Array.from(groups.values());
 };
@@ -995,6 +1093,30 @@ const CareerPlanner = () => {
     courses: getProgramTemplateCourses(template.template_id),
     groups: groupTemplateCoursesByYearTerm(template.template_id),
   }));
+  const activeTemplateCourses = studentProfile?.active_template_id
+    ? getProgramTemplateCourses(studentProfile.active_template_id)
+    : [];
+  const profileJourneySkeletonGroups =
+    !isJourneyDataLoading && studentProfile
+      ? buildProfileJourneySkeletonGroups(
+          studentProfile,
+          loadedStudentCourses,
+          loadedSavedCourseMaps,
+          activeTemplateCourses,
+        )
+      : [];
+  const hasProfileJourneySkeleton = profileJourneySkeletonGroups.length > 0;
+  const displayedStudentJourneyGroups = hasProfileJourneySkeleton
+    ? profileJourneySkeletonGroups
+    : studentJourneyGroups;
+  const activeTemplateHasCourseRows = Boolean(studentProfile?.active_template_id && activeTemplateCourses.length > 0);
+  const profileAwareProgramTemplatePreviews = [...programTemplatePreviews].sort((left, right) => {
+    const activeTemplateId = studentProfile?.active_template_id;
+    if (!activeTemplateId) return 0;
+    if (left.template.template_id === activeTemplateId) return -1;
+    if (right.template.template_id === activeTemplateId) return 1;
+    return 0;
+  });
   const profileTemplateSources = getProgramTemplateSources();
   const profileProgramPathwayOptions = (() => {
     const options = new Map<string, ProfileProgramPathwayOption>();
@@ -1553,24 +1675,33 @@ const CareerPlanner = () => {
             <Card className="p-5 shadow-[var(--shadow-card)]">
               <p className="text-sm text-muted-foreground">Loading your course journey...</p>
             </Card>
-          ) : hasStudentJourney ? (
+          ) : hasProfileJourneySkeleton || hasStudentJourney ? (
             <div className="space-y-4">
               <div className="rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
-                <p>
-                  Courses shown here are based on what you explicitly added to your journey. This is a planning view, not a university-verified record.
-                </p>
+                {hasProfileJourneySkeleton ? (
+                  <p>
+                    This is a planning timeline based on your profile. Explicit courses are student-added; empty terms are placeholders. It is not a transcript or official degree audit.
+                  </p>
+                ) : (
+                  <p>
+                    Courses shown here are based on what you explicitly added to your journey. This is a planning view, not a university-verified record.
+                  </p>
+                )}
               </div>
               <div className="space-y-5">
-                {studentJourneyGroups.map((group, idx) => {
+                {displayedStudentJourneyGroups.map((group, idx) => {
                   const isExpanded = Boolean(expandedSemesters[group.id]);
                   const hiddenCourseCount = Math.max(group.courses.length - DEFAULT_VISIBLE_COURSES, 0);
                   const visibleCourses = isExpanded
                     ? group.courses
                     : group.courses.slice(0, DEFAULT_VISIBLE_COURSES);
+                  const suggestedCourses = group.suggestedCourses ?? [];
+                  const hasExplicitCourses = group.courses.length > 0;
+                  const hasSuggestedCourses = suggestedCourses.length > 0;
 
                   return (
                     <div key={group.id} className="relative pl-10">
-                      {idx !== studentJourneyGroups.length - 1 && <div className="absolute left-4 top-10 h-full w-px bg-border" />}
+                      {idx !== displayedStudentJourneyGroups.length - 1 && <div className="absolute left-4 top-10 h-full w-px bg-border" />}
                       <div className="absolute left-0 top-1 rounded-full bg-muted p-2 text-muted-foreground">
                         <Circle className="w-4 h-4" />
                       </div>
@@ -1582,8 +1713,14 @@ const CareerPlanner = () => {
                               {group.note || `${group.courses.length} explicitly added course${group.courses.length === 1 ? "" : "s"}`}
                             </p>
                           </div>
-                          <Badge variant="outline">Student-added</Badge>
+                          <div className="flex flex-wrap gap-1.5 sm:justify-end">
+                            {hasProfileJourneySkeleton && group.kind !== "unscheduled" && (
+                              <Badge variant="outline">Planning timeline</Badge>
+                            )}
+                            {hasExplicitCourses && <Badge variant="outline">Student-added</Badge>}
+                          </div>
                         </div>
+                        {(hasExplicitCourses || hasSuggestedCourses) ? (
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                           {visibleCourses.map((course) => {
                             const courseKey = `student-${course.row.id}`;
@@ -1801,7 +1938,36 @@ const CareerPlanner = () => {
                               </div>
                             );
                           })}
+                          {suggestedCourses.map((course) => (
+                            <div
+                              key={`${group.id}-template-${course.course_code}-${course.requirement_type}`}
+                              className="rounded-md border border-dashed border-border bg-muted/20 p-3"
+                            >
+                              <div className="mb-2 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                                <div>
+                                  <p className="text-sm font-semibold text-foreground">{course.course_code}</p>
+                                  <p className="text-sm text-muted-foreground leading-snug">
+                                    {course.course_name || "Course name pending verification"}
+                                  </p>
+                                </div>
+                                <Badge variant="secondary" className="w-fit">
+                                  Suggested from template
+                                </Badge>
+                              </div>
+                              <p className="text-xs text-muted-foreground">
+                                Planning preview only. This is not a student-confirmed journey course.
+                              </p>
+                            </div>
+                          ))}
                         </div>
+                        ) : (
+                          <div className="rounded-md border border-dashed border-border bg-muted/20 p-4 text-sm text-muted-foreground">
+                            <p>No courses added yet for this term.</p>
+                            {!activeTemplateHasCourseRows && (
+                              <p className="mt-1">Template course sequence pending verification.</p>
+                            )}
+                          </div>
+                        )}
                         {hiddenCourseCount > 0 && (
                           <div className="mt-4 flex justify-center sm:justify-start">
                             <Button variant="outline" size="sm" onClick={() => toggleSemester(group.id)}>
@@ -1988,7 +2154,10 @@ const CareerPlanner = () => {
             </p>
           </div>
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-            {programTemplatePreviews.map(({ template, courses, groups }) => (
+            {profileAwareProgramTemplatePreviews.map(({ template, courses, groups }) => {
+              const isMatchedTemplate = template.template_id === studentProfile?.active_template_id;
+
+              return (
               <Card key={template.template_id} className="p-4 shadow-[var(--shadow-card)]">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
@@ -2005,6 +2174,11 @@ const CareerPlanner = () => {
                 </div>
 
                 <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {isMatchedTemplate && (
+                    <Badge variant="default" className="w-fit">
+                      Matched to your profile
+                    </Badge>
+                  )}
                   <a
                     href={template.source_url}
                     target="_blank"
@@ -2046,7 +2220,8 @@ const CareerPlanner = () => {
                   </div>
                 )}
               </Card>
-            ))}
+              );
+            })}
           </div>
         </section>
 
