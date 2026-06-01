@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 
@@ -43,6 +43,7 @@ const USAGE = `Usage:
   node scripts/ingest-program-template-source.mjs --source-id <source_id>
   node scripts/ingest-program-template-source.mjs --source-id <source_id> --from-file path/to/official-calendar-text.txt
   node scripts/ingest-program-template-source.mjs --review-draft path/to/draft.json
+  node scripts/ingest-program-template-source.mjs --review-drafts path/to/drafts-directory
   node scripts/ingest-program-template-source.mjs --all-current-engineering [--dry-run] [--limit <n>]
 
 Supported pilot source:
@@ -706,25 +707,173 @@ const printDraftReviewReport = (draft) => {
   }
 };
 
-const reviewDraft = async (draftPath) => {
+const readDraftJson = async (draftPath) => {
   const rawDraft = await readFile(path.resolve(draftPath), "utf8");
   let draft;
 
   try {
     draft = JSON.parse(rawDraft);
   } catch (error) {
-    throw new Error(`Could not parse draft JSON: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`Could not parse draft JSON at ${draftPath}: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   if (!draft || typeof draft !== "object" || Array.isArray(draft)) {
-    throw new Error("Draft JSON must be an object.");
+    throw new Error(`Draft JSON must be an object: ${draftPath}`);
   }
 
   if (!Array.isArray(draft.rows)) {
-    throw new Error("Draft JSON must include a rows array.");
+    throw new Error(`Draft JSON must include a rows array: ${draftPath}`);
   }
 
+  return draft;
+};
+
+const reviewDraft = async (draftPath) => {
+  const draft = await readDraftJson(draftPath);
   printDraftReviewReport(draft);
+};
+
+const hasMajorSuspiciousSign = (sign) =>
+  /zero rows|unknown review_status|unknown requirement_type|missing required field|no source_excerpt|extreme row count/i.test(sign);
+
+const confidenceForDraftSummary = ({ rows, warnings, needsReviewRows, suspiciousSigns }) => {
+  if (rows.length === 0) return "low";
+  if (rows.length > 60) return "low";
+  if (suspiciousSigns.some(hasMajorSuspiciousSign)) return "low";
+  if (needsReviewRows.length > 0) return "medium";
+  if (warnings.length > 1) return "medium";
+  if (suspiciousSigns.length > 0) return "medium";
+  return "high";
+};
+
+const summarizeDraft = ({ filePath, draft }) => {
+  const rows = Array.isArray(draft.rows) ? draft.rows : [];
+  const warnings = Array.isArray(draft.warnings) ? draft.warnings : [];
+  const needsReviewRows = rows.filter((row) => row.review_status === "needs-review");
+  const suspiciousSigns = findSuspiciousDraftSigns(draft);
+
+  if (rows.length === 0) {
+    suspiciousSigns.unshift("Zero rows parsed.");
+  }
+
+  if (rows.length > 60) {
+    suspiciousSigns.unshift(`Extreme row count: ${rows.length}`);
+  }
+
+  if (warnings.length > 3) {
+    suspiciousSigns.push(`High warning count: ${warnings.length}`);
+  }
+
+  const confidence = confidenceForDraftSummary({
+    rows,
+    warnings,
+    needsReviewRows,
+    suspiciousSigns,
+  });
+
+  return {
+    filePath,
+    source_id: draft.source_id ?? "missing",
+    template_id: draft.template_id ?? "missing",
+    extraction_method: draft.extraction_method ?? "missing",
+    rowCount: rows.length,
+    warningCount: warnings.length,
+    needsReviewCount: needsReviewRows.length,
+    requirementTypeCounts: countBy(rows, (row) => row.requirement_type),
+    suspiciousSigns,
+    confidence,
+  };
+};
+
+const confidenceRank = new Map([
+  ["low", 0],
+  ["medium", 1],
+  ["high", 2],
+]);
+
+const formatCountEntries = (counts) => {
+  if (counts.size === 0) return "none";
+
+  return Array.from(counts.entries())
+    .sort(([left], [right]) => String(left).localeCompare(String(right)))
+    .map(([key, count]) => `${key}: ${count}`)
+    .join(", ");
+};
+
+const printActionSummary = (summaries) => {
+  const high = summaries.filter((summary) => summary.confidence === "high");
+  const medium = summaries.filter((summary) => summary.confidence === "medium");
+  const low = summaries.filter((summary) => summary.confidence === "low");
+
+  console.log("\nAction summary");
+  console.log(`Likely safe for sampled review (${high.length})`);
+  if (high.length === 0) console.log("- none");
+  else high.forEach((summary) => console.log(`- ${summary.source_id}`));
+
+  console.log(`\nNeeds human review (${medium.length})`);
+  if (medium.length === 0) console.log("- none");
+  else medium.forEach((summary) => console.log(`- ${summary.source_id}`));
+
+  console.log(`\nShould not be promoted (${low.length})`);
+  if (low.length === 0) console.log("- none");
+  else low.forEach((summary) => console.log(`- ${summary.source_id}`));
+};
+
+const reviewDraftDirectory = async (draftDirectory) => {
+  const resolvedDirectory = path.resolve(draftDirectory);
+  const entries = await readdir(resolvedDirectory, { withFileTypes: true });
+  const draftPaths = entries
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
+    .map((entry) => path.join(resolvedDirectory, entry.name))
+    .sort();
+
+  const summaries = [];
+  for (const draftPath of draftPaths) {
+    const draft = await readDraftJson(draftPath);
+    summaries.push(summarizeDraft({ filePath: draftPath, draft }));
+  }
+
+  summaries.sort((left, right) => {
+    const confidenceDelta = confidenceRank.get(left.confidence) - confidenceRank.get(right.confidence);
+    if (confidenceDelta !== 0) return confidenceDelta;
+    return left.source_id.localeCompare(right.source_id);
+  });
+
+  const totalRows = summaries.reduce((sum, summary) => sum + summary.rowCount, 0);
+  const totalWarnings = summaries.reduce((sum, summary) => sum + summary.warningCount, 0);
+  const totalNeedsReview = summaries.reduce((sum, summary) => sum + summary.needsReviewCount, 0);
+  const totalSuspiciousSigns = summaries.reduce((sum, summary) => sum + summary.suspiciousSigns.length, 0);
+
+  console.log("Program Template Draft Batch Review");
+  console.log("");
+  console.log(`Draft files reviewed: ${summaries.length}`);
+  console.log(`Total rows: ${totalRows}`);
+  console.log(`Total warnings: ${totalWarnings}`);
+  console.log(`Total needs-review rows: ${totalNeedsReview}`);
+  console.log(`Total suspicious signs: ${totalSuspiciousSigns}`);
+
+  console.log("\nPer-draft summary");
+  if (summaries.length === 0) {
+    console.log("- none");
+  } else {
+    summaries.forEach((summary) => {
+      console.log(`\n[${summary.confidence.toUpperCase()}] ${summary.source_id}`);
+      console.log(`Template ID: ${summary.template_id}`);
+      console.log(`Extraction method: ${summary.extraction_method}`);
+      console.log(`Rows: ${summary.rowCount}`);
+      console.log(`Warnings: ${summary.warningCount}`);
+      console.log(`Needs-review rows: ${summary.needsReviewCount}`);
+      console.log(`Requirement types: ${formatCountEntries(summary.requirementTypeCounts)}`);
+      console.log("Suspicious signs:");
+      if (summary.suspiciousSigns.length === 0) {
+        console.log("- none");
+      } else {
+        summary.suspiciousSigns.forEach((sign) => console.log(`- ${sign}`));
+      }
+    });
+  }
+
+  printActionSummary(summaries);
 };
 
 const parseLimit = (value) => {
@@ -857,6 +1006,7 @@ const runCurrentEngineeringBatch = async ({ dryRun, limit }) => {
 const main = async () => {
   const args = parseArgs(process.argv.slice(2));
   const reviewDraftPath = args["review-draft"];
+  const reviewDraftsPath = args["review-drafts"];
   const allCurrentEngineering = args["all-current-engineering"];
   const dryRun = Boolean(args["dry-run"]);
   const limit = parseLimit(args.limit);
@@ -869,6 +1019,15 @@ const main = async () => {
     }
 
     await reviewDraft(reviewDraftPath);
+    return;
+  }
+
+  if (reviewDraftsPath) {
+    if (typeof reviewDraftsPath !== "string") {
+      throw new Error("--review-drafts requires a directory path value.");
+    }
+
+    await reviewDraftDirectory(reviewDraftsPath);
     return;
   }
 
