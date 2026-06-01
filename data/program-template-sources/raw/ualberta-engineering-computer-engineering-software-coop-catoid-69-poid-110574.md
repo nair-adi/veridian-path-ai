@@ -4,7 +4,7 @@ template_id: ualberta-computer-engineering-software-coop
 source_url: https://calendar.ualberta.ca/preview_program.php?catoid=69&poid=110574&returnto=20848
 source_label: University of Alberta Calendar - Computer Engineering Software Co-op
 extraction_method: direct-fetch
-extracted_at: 2026-06-01T14:31:33.773Z
+extracted_at: 2026-06-01T15:01:25.043Z
 source_hash: ddc1d34b27381ce1694f2ffa68abfec9b88c72c3d0e86c2e05c8cbd170bbb8eb
 ---
 

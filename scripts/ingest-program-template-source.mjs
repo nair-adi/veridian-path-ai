@@ -7,6 +7,7 @@ import process from "node:process";
 
 const RAW_OUTPUT_DIR = "data/program-template-sources/raw";
 const DRAFT_OUTPUT_DIR = "data/program-template-sources/drafts";
+const ENGINEERING_SOURCE_REGISTRY_PATH = "src/lib/programTemplates/ualberta/engineeringSourceRegistry.ts";
 
 const PILOT_SOURCES = {
   "ualberta-engineering-computer-engineering-software-coop-catoid-69-poid-110574": {
@@ -15,6 +16,16 @@ const PILOT_SOURCES = {
     source_url: "https://calendar.ualberta.ca/preview_program.php?catoid=69&poid=110574&returnto=20848",
     source_label: "University of Alberta Calendar - Computer Engineering Software Co-op",
   },
+};
+
+const LOCAL_TEMPLATE_IDS_BY_SOURCE_ID = {
+  "ualberta-engineering-computer-engineering-traditional-catoid-69-poid-110564":
+    "ualberta-computer-engineering-traditional",
+  "ualberta-engineering-computer-engineering-coop-catoid-69-poid-110567": "ualberta-computer-engineering-coop",
+  "ualberta-engineering-computer-engineering-software-coop-catoid-69-poid-110574":
+    "ualberta-computer-engineering-software-coop",
+  "ualberta-engineering-computer-engineering-nano-coop-catoid-69-poid-110565":
+    "ualberta-computer-engineering-nano-coop",
 };
 
 const VALID_REQUIREMENT_TYPES = new Set([
@@ -32,6 +43,7 @@ const USAGE = `Usage:
   node scripts/ingest-program-template-source.mjs --source-id <source_id>
   node scripts/ingest-program-template-source.mjs --source-id <source_id> --from-file path/to/official-calendar-text.txt
   node scripts/ingest-program-template-source.mjs --review-draft path/to/draft.json
+  node scripts/ingest-program-template-source.mjs --all-current-engineering [--dry-run] [--limit <n>]
 
 Supported pilot source:
   ualberta-engineering-computer-engineering-software-coop-catoid-69-poid-110574`;
@@ -115,6 +127,140 @@ const fetchSourceText = async (source) => {
   }
 
   return response.text();
+};
+
+const extractArrayBody = (text, arrayName) => {
+  const startPattern = new RegExp(`const\\s+${arrayName}\\s*:[\\s\\S]*?=\\s*\\[`);
+  const startMatch = text.match(startPattern);
+  if (!startMatch || startMatch.index === undefined) return null;
+
+  const bodyStart = startMatch.index + startMatch[0].length;
+  let depth = 1;
+  for (let index = bodyStart; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === "[") depth += 1;
+    if (char === "]") depth -= 1;
+    if (depth === 0) return text.slice(bodyStart, index);
+  }
+
+  return null;
+};
+
+const extractObjectBlocks = (arrayBody) => {
+  const blocks = [];
+  let depth = 0;
+  let start = null;
+  let inString = false;
+  let escaped = false;
+
+  for (let index = 0; index < arrayBody.length; index += 1) {
+    const char = arrayBody[index];
+
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (char === "\\") {
+        escaped = true;
+      } else if (char === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (char === '"') {
+      inString = true;
+      continue;
+    }
+
+    if (char === "{") {
+      if (depth === 0) start = index;
+      depth += 1;
+    } else if (char === "}") {
+      depth -= 1;
+      if (depth === 0 && start !== null) {
+        blocks.push(arrayBody.slice(start, index + 1));
+        start = null;
+      }
+    }
+  }
+
+  return blocks;
+};
+
+const readStringOrNullField = (objectBlock, fieldName) => {
+  const match = objectBlock.match(new RegExp(`${fieldName}:\\s*("([^"\\\\]*(?:\\\\.[^"\\\\]*)*)"|null)`));
+  if (!match) return undefined;
+  if (match[1] === "null") return null;
+  return JSON.parse(match[1]);
+};
+
+const parseEngineeringSourceRegistry = async () => {
+  const registryText = await readFile(ENGINEERING_SOURCE_REGISTRY_PATH, "utf8");
+  const arrayBody = extractArrayBody(registryText, "ENGINEERING_PROGRAM_SOURCES");
+  if (!arrayBody) {
+    throw new Error(`Could not locate ENGINEERING_PROGRAM_SOURCES in ${ENGINEERING_SOURCE_REGISTRY_PATH}`);
+  }
+
+  return extractObjectBlocks(arrayBody).map((block) => ({
+    source_id: readStringOrNullField(block, "source_id"),
+    template_id: null,
+    university: readStringOrNullField(block, "university"),
+    faculty: readStringOrNullField(block, "faculty"),
+    department_or_school: readStringOrNullField(block, "department_or_school"),
+    program: readStringOrNullField(block, "program"),
+    variant: readStringOrNullField(block, "variant"),
+    degree_label: readStringOrNullField(block, "degree_label"),
+    calendar_year: readStringOrNullField(block, "calendar_year"),
+    catoid: readStringOrNullField(block, "catoid"),
+    poid: readStringOrNullField(block, "poid"),
+    source_label: readStringOrNullField(block, "source_label"),
+    source_url: readStringOrNullField(block, "source_url"),
+    confidence: readStringOrNullField(block, "confidence"),
+    notes: readStringOrNullField(block, "notes"),
+  }));
+};
+
+const isOfficialCalendarUrl = (value) => {
+  if (!value) return false;
+
+  try {
+    return new URL(value).hostname === "calendar.ualberta.ca";
+  } catch {
+    return false;
+  }
+};
+
+const templateIdForSource = (source) => LOCAL_TEMPLATE_IDS_BY_SOURCE_ID[source.source_id] ?? `draft:${source.source_id}`;
+
+const currentEngineeringSourceSelection = (sources) => {
+  const included = [];
+  const skipped = [];
+
+  sources.forEach((source) => {
+    const reasons = [];
+    const isCurrent = source.catoid === "69" || source.calendar_year === "2026-2027";
+
+    if (!isCurrent) reasons.push("not current catoid/calendar year");
+    if (!source.poid) reasons.push("missing poid");
+    if (!source.source_url) reasons.push("missing source_url");
+    else if (!isOfficialCalendarUrl(source.source_url)) reasons.push("source_url is not calendar.ualberta.ca");
+    if (!source.source_id) reasons.push("missing source_id");
+
+    if (reasons.length > 0) {
+      skipped.push({
+        source_id: source.source_id ?? "missing",
+        reasons,
+      });
+      return;
+    }
+
+    included.push({
+      ...source,
+      template_id: templateIdForSource(source),
+    });
+  });
+
+  return { included, skipped };
 };
 
 const cleanLine = (line) => line.replace(/\s+/g, " ").trim();
@@ -323,6 +469,61 @@ source_hash: ${sourceHash}
 ${text}
 `;
 
+const outputPathsForSource = (source) => ({
+  rawPath: path.join(RAW_OUTPUT_DIR, `${source.source_id}.md`),
+  draftPath: path.join(DRAFT_OUTPUT_DIR, `${source.source_id}.json`),
+});
+
+const writeDraftArtifacts = async ({ source, extractionMethod, extractedText, warnings }) => {
+  await mkdir(RAW_OUTPUT_DIR, { recursive: true });
+  await mkdir(DRAFT_OUTPUT_DIR, { recursive: true });
+
+  const extractedAt = new Date().toISOString();
+  const sourceHash = sha256(extractedText);
+  const { rawPath, draftPath } = outputPathsForSource(source);
+  const rows = parseDraftRows(extractedText, source, warnings);
+
+  const draft = {
+    source_id: source.source_id,
+    template_id: source.template_id,
+    source_url: source.source_url,
+    source_label: source.source_label,
+    extraction_method: extractionMethod,
+    extracted_at: extractedAt,
+    raw_source_path: rawPath,
+    source_hash: sourceHash,
+    review_status: "draft",
+    warnings,
+    rows,
+  };
+
+  await writeFile(rawPath, rawMarkdown({ source, extractionMethod, extractedAt, sourceHash, text: extractedText }), "utf8");
+  await writeFile(draftPath, `${JSON.stringify(draft, null, 2)}\n`, "utf8");
+
+  return {
+    rawPath,
+    draftPath,
+    sourceHash,
+    rows,
+    warnings,
+  };
+};
+
+const ingestSourceFromText = async ({ source, extractionMethod, rawInput }) => {
+  const warnings = [];
+  const extractedText = normalizeExtractedText(rawInput, warnings);
+  if (extractedText.length < 80) {
+    throw new Error("Extracted source text is empty or too short. No raw/draft files were written.");
+  }
+
+  return writeDraftArtifacts({ source, extractionMethod, extractedText, warnings });
+};
+
+const ingestSourceFromFetch = async (source) => {
+  const rawInput = await fetchSourceText(source);
+  return ingestSourceFromText({ source, extractionMethod: "direct-fetch", rawInput });
+};
+
 const printSummary = ({ source, extractionMethod, rawPath, draftPath, sourceHash, rows, warnings }) => {
   console.log(`Source ID: ${source.source_id}`);
   console.log(`Extraction method: ${extractionMethod}`);
@@ -526,9 +727,139 @@ const reviewDraft = async (draftPath) => {
   printDraftReviewReport(draft);
 };
 
+const parseLimit = (value) => {
+  if (value === undefined) return null;
+  if (typeof value !== "string") {
+    throw new Error("--limit requires a positive integer value.");
+  }
+
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    throw new Error("--limit requires a positive integer value.");
+  }
+
+  return parsed;
+};
+
+const printBatchDryRun = ({ considered, included, skipped, limitedSources }) => {
+  console.log("Current Engineering Batch Dry Run");
+  console.log("");
+  console.log(`Total sources considered: ${considered}`);
+  console.log(`Included current sources: ${included.length}`);
+  console.log(`Skipped sources: ${skipped.length}`);
+  console.log(`Would process: ${limitedSources.length}`);
+
+  console.log("\nPlanned sources");
+  if (limitedSources.length === 0) {
+    console.log("- none");
+  } else {
+    limitedSources.forEach((source) => {
+      const { rawPath, draftPath } = outputPathsForSource(source);
+      console.log(`- ${source.source_id}`);
+      console.log(`  template_id: ${source.template_id}`);
+      console.log(`  source_url: ${source.source_url}`);
+      console.log(`  raw: ${rawPath}`);
+      console.log(`  draft: ${draftPath}`);
+    });
+  }
+
+  console.log("\nSkipped sources");
+  if (skipped.length === 0) {
+    console.log("- none");
+  } else {
+    skipped.forEach((item) => console.log(`- ${item.source_id}: ${item.reasons.join("; ")}`));
+  }
+};
+
+const printBatchSummary = ({ considered, processed, succeeded, failed, skipped, totalDraftRows, totalWarnings }) => {
+  console.log("\nCurrent Engineering Batch Summary");
+  console.log("");
+  console.log(`Total sources considered: ${considered}`);
+  console.log(`Processed: ${processed}`);
+  console.log(`Succeeded: ${succeeded.length}`);
+  console.log(`Failed: ${failed.length}`);
+  console.log(`Skipped: ${skipped.length}`);
+  console.log(`Total draft rows: ${totalDraftRows}`);
+  console.log(`Total warnings: ${totalWarnings}`);
+
+  console.log("\nFailures");
+  if (failed.length === 0) {
+    console.log("- none");
+  } else {
+    failed.forEach((item) => console.log(`- ${item.source_id}: ${item.reason}`));
+  }
+
+  console.log("\nSkipped sources");
+  if (skipped.length === 0) {
+    console.log("- none");
+  } else {
+    skipped.forEach((item) => console.log(`- ${item.source_id}: ${item.reasons.join("; ")}`));
+  }
+};
+
+const runCurrentEngineeringBatch = async ({ dryRun, limit }) => {
+  const registrySources = await parseEngineeringSourceRegistry();
+  const { included, skipped } = currentEngineeringSourceSelection(registrySources);
+  const limitedSources = limit === null ? included : included.slice(0, limit);
+
+  if (dryRun) {
+    printBatchDryRun({
+      considered: registrySources.length,
+      included,
+      skipped,
+      limitedSources,
+    });
+    return;
+  }
+
+  const succeeded = [];
+  const failed = [];
+  let totalDraftRows = 0;
+  let totalWarnings = 0;
+
+  for (const source of limitedSources) {
+    console.log(`\nProcessing ${source.source_id}`);
+    try {
+      const result = await ingestSourceFromFetch(source);
+      succeeded.push(source.source_id);
+      totalDraftRows += result.rows.length;
+      totalWarnings += result.warnings.length;
+      printSummary({
+        source,
+        extractionMethod: "direct-fetch",
+        rawPath: result.rawPath,
+        draftPath: result.draftPath,
+        sourceHash: result.sourceHash,
+        rows: result.rows,
+        warnings: result.warnings,
+      });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      failed.push({
+        source_id: source.source_id,
+        reason,
+      });
+      console.log(`FAILED ${source.source_id}: ${reason}`);
+    }
+  }
+
+  printBatchSummary({
+    considered: registrySources.length,
+    processed: limitedSources.length,
+    succeeded,
+    failed,
+    skipped,
+    totalDraftRows,
+    totalWarnings,
+  });
+};
+
 const main = async () => {
   const args = parseArgs(process.argv.slice(2));
   const reviewDraftPath = args["review-draft"];
+  const allCurrentEngineering = args["all-current-engineering"];
+  const dryRun = Boolean(args["dry-run"]);
+  const limit = parseLimit(args.limit);
   const sourceId = args["source-id"];
   const fromFile = args["from-file"];
 
@@ -538,6 +869,15 @@ const main = async () => {
     }
 
     await reviewDraft(reviewDraftPath);
+    return;
+  }
+
+  if (allCurrentEngineering) {
+    if (allCurrentEngineering !== true) {
+      throw new Error("--all-current-engineering does not accept a value.");
+    }
+
+    await runCurrentEngineeringBatch({ dryRun, limit });
     return;
   }
 
@@ -560,14 +900,17 @@ const main = async () => {
   }
 
   const extractionMethod = fromFile ? "manual" : "direct-fetch";
-  const warnings = [];
-  let rawInput;
+  let result;
 
   if (fromFile) {
-    rawInput = await readFile(path.resolve(fromFile), "utf8");
+    result = await ingestSourceFromText({
+      source,
+      extractionMethod,
+      rawInput: await readFile(path.resolve(fromFile), "utf8"),
+    });
   } else {
     try {
-      rawInput = await fetchSourceText(source);
+      result = await ingestSourceFromFetch(source);
     } catch (error) {
       console.error(`Direct fetch failed for ${source.source_url}`);
       console.error(error instanceof Error ? error.message : String(error));
@@ -576,40 +919,15 @@ const main = async () => {
     }
   }
 
-  const extractedText = normalizeExtractedText(rawInput, warnings);
-  if (extractedText.length < 80) {
-    console.error("Extracted source text is empty or too short. No raw/draft files were written.");
-    console.error("Retry with --from-file path/to/official-calendar-text.txt using official Calendar text.");
-    process.exit(1);
-  }
-
-  await mkdir(RAW_OUTPUT_DIR, { recursive: true });
-  await mkdir(DRAFT_OUTPUT_DIR, { recursive: true });
-
-  const extractedAt = new Date().toISOString();
-  const sourceHash = sha256(extractedText);
-  const rawPath = path.join(RAW_OUTPUT_DIR, `${source.source_id}.md`);
-  const draftPath = path.join(DRAFT_OUTPUT_DIR, `${source.source_id}.json`);
-  const rows = parseDraftRows(extractedText, source, warnings);
-
-  const draft = {
-    source_id: source.source_id,
-    template_id: source.template_id,
-    source_url: source.source_url,
-    source_label: source.source_label,
-    extraction_method: extractionMethod,
-    extracted_at: extractedAt,
-    raw_source_path: rawPath,
-    source_hash: sourceHash,
-    review_status: "draft",
-    warnings,
-    rows,
-  };
-
-  await writeFile(rawPath, rawMarkdown({ source, extractionMethod, extractedAt, sourceHash, text: extractedText }), "utf8");
-  await writeFile(draftPath, `${JSON.stringify(draft, null, 2)}\n`, "utf8");
-
-  printSummary({ source, extractionMethod, rawPath, draftPath, sourceHash, rows, warnings });
+  printSummary({
+    source,
+    extractionMethod,
+    rawPath: result.rawPath,
+    draftPath: result.draftPath,
+    sourceHash: result.sourceHash,
+    rows: result.rows,
+    warnings: result.warnings,
+  });
 };
 
 main().catch((error) => {
