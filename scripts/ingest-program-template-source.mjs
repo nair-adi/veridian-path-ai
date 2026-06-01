@@ -31,6 +31,7 @@ const VALID_REVIEW_STATUSES = new Set(["draft", "needs-review"]);
 const USAGE = `Usage:
   node scripts/ingest-program-template-source.mjs --source-id <source_id>
   node scripts/ingest-program-template-source.mjs --source-id <source_id> --from-file path/to/official-calendar-text.txt
+  node scripts/ingest-program-template-source.mjs --review-draft path/to/draft.json
 
 Supported pilot source:
   ualberta-engineering-computer-engineering-software-coop-catoid-69-poid-110574`;
@@ -338,10 +339,207 @@ const printSummary = ({ source, extractionMethod, rawPath, draftPath, sourceHash
   }
 };
 
+const countBy = (items, getKey) => {
+  const counts = new Map();
+  items.forEach((item) => {
+    const key = getKey(item) || "missing";
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  });
+  return counts;
+};
+
+const termOrder = new Map([
+  ["Fall", 0],
+  ["Winter", 1],
+  ["Spring", 2],
+  ["Summer", 3],
+]);
+
+const termSortKey = (year, term) => {
+  const numericYear = Number.isInteger(year) ? year : Number.MAX_SAFE_INTEGER;
+  const termIndex = termOrder.has(term) ? termOrder.get(term) : 99;
+  return numericYear * 100 + termIndex;
+};
+
+const groupRowsByYearTerm = (rows) => {
+  const groups = new Map();
+
+  rows.forEach((row) => {
+    const key = `${row.recommended_year ?? "missing"}|${row.recommended_term ?? "missing"}`;
+    if (!groups.has(key)) {
+      groups.set(key, {
+        recommended_year: row.recommended_year,
+        recommended_term: row.recommended_term,
+        rows: [],
+      });
+    }
+
+    groups.get(key).rows.push(row);
+  });
+
+  return Array.from(groups.values()).sort(
+    (left, right) =>
+      termSortKey(left.recommended_year, left.recommended_term) -
+      termSortKey(right.recommended_year, right.recommended_term),
+  );
+};
+
+const missingRowFields = (row) => {
+  const requiredFields = [
+    "template_id",
+    "recommended_year",
+    "recommended_term",
+    "course_code",
+    "requirement_type",
+    "source_excerpt",
+    "review_status",
+  ];
+
+  return requiredFields.filter((field) => row[field] === null || row[field] === undefined || row[field] === "");
+};
+
+const findSuspiciousDraftSigns = (draft) => {
+  const rows = Array.isArray(draft.rows) ? draft.rows : [];
+  const suspicious = [];
+
+  groupRowsByYearTerm(rows).forEach((group) => {
+    if (group.rows.length > 8) {
+      suspicious.push(
+        `Unusually high row count in Year ${group.recommended_year ?? "missing"} ${group.recommended_term ?? "missing"}: ${group.rows.length}`,
+      );
+    }
+  });
+
+  rows.forEach((row, index) => {
+    const missing = missingRowFields(row);
+    if (missing.length > 0) {
+      suspicious.push(`Row ${index + 1} is missing required field(s): ${missing.join(", ")}`);
+    }
+
+    if (row.review_status && !VALID_REVIEW_STATUSES.has(row.review_status)) {
+      suspicious.push(`Row ${index + 1} has unknown review_status: ${row.review_status}`);
+    }
+
+    if (row.requirement_type && !VALID_REQUIREMENT_TYPES.has(row.requirement_type)) {
+      suspicious.push(`Row ${index + 1} has unknown requirement_type: ${row.requirement_type}`);
+    }
+
+    if (!row.source_excerpt) {
+      suspicious.push(`Row ${index + 1} has no source_excerpt.`);
+    }
+  });
+
+  return suspicious;
+};
+
+const printCounts = (title, counts) => {
+  console.log(`\n${title}`);
+  if (counts.size === 0) {
+    console.log("- none");
+    return;
+  }
+
+  Array.from(counts.entries())
+    .sort(([left], [right]) => String(left).localeCompare(String(right)))
+    .forEach(([key, count]) => console.log(`- ${key}: ${count}`));
+};
+
+const printDraftReviewReport = (draft) => {
+  const rows = Array.isArray(draft.rows) ? draft.rows : [];
+  const warnings = Array.isArray(draft.warnings) ? draft.warnings : [];
+  const needsReviewRows = rows.filter((row) => row.review_status === "needs-review");
+  const suspiciousSigns = findSuspiciousDraftSigns(draft);
+
+  console.log("Program Template Draft Review");
+  console.log("");
+  console.log(`Source ID: ${draft.source_id ?? "missing"}`);
+  console.log(`Template ID: ${draft.template_id ?? "missing"}`);
+  console.log(`Source URL: ${draft.source_url ?? "missing"}`);
+  console.log(`Extraction method: ${draft.extraction_method ?? "missing"}`);
+  console.log(`Source hash: ${draft.source_hash ?? "missing"}`);
+  console.log(`Total rows: ${rows.length}`);
+
+  console.log("\nWarnings");
+  if (warnings.length === 0) {
+    console.log("- none");
+  } else {
+    warnings.forEach((warning) => console.log(`- ${warning}`));
+  }
+
+  printCounts("Counts by review_status", countBy(rows, (row) => row.review_status));
+  printCounts("Counts by requirement_type", countBy(rows, (row) => row.requirement_type));
+
+  console.log("\nRows by year/term");
+  const groups = groupRowsByYearTerm(rows);
+  if (groups.length === 0) {
+    console.log("- none");
+  } else {
+    groups.forEach((group) => {
+      console.log(`\nYear ${group.recommended_year ?? "missing"} ${group.recommended_term ?? "missing"} (${group.rows.length})`);
+      group.rows.forEach((row) => {
+        const reviewMarker = row.review_status === "needs-review" ? " [needs-review]" : "";
+        const courseName = row.course_name ? ` — ${row.course_name}` : "";
+        console.log(`- ${row.course_code ?? "missing"}${courseName} (${row.requirement_type ?? "missing"}, ${row.review_status ?? "missing"})${reviewMarker}`);
+      });
+    });
+  }
+
+  console.log("\nNeeds-review rows");
+  if (needsReviewRows.length === 0) {
+    console.log("- none");
+  } else {
+    needsReviewRows.forEach((row) => {
+      console.log(
+        `- Year ${row.recommended_year ?? "missing"} ${row.recommended_term ?? "missing"} | ${row.course_code ?? "missing"} | ${row.requirement_type ?? "missing"}`,
+      );
+      console.log(`  source_excerpt: ${row.source_excerpt ?? "missing"}`);
+      console.log(`  notes: ${row.notes ?? "missing"}`);
+    });
+  }
+
+  console.log("\nSuspicious signs");
+  if (suspiciousSigns.length === 0) {
+    console.log("- none");
+  } else {
+    suspiciousSigns.forEach((sign) => console.log(`- ${sign}`));
+  }
+};
+
+const reviewDraft = async (draftPath) => {
+  const rawDraft = await readFile(path.resolve(draftPath), "utf8");
+  let draft;
+
+  try {
+    draft = JSON.parse(rawDraft);
+  } catch (error) {
+    throw new Error(`Could not parse draft JSON: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  if (!draft || typeof draft !== "object" || Array.isArray(draft)) {
+    throw new Error("Draft JSON must be an object.");
+  }
+
+  if (!Array.isArray(draft.rows)) {
+    throw new Error("Draft JSON must include a rows array.");
+  }
+
+  printDraftReviewReport(draft);
+};
+
 const main = async () => {
   const args = parseArgs(process.argv.slice(2));
+  const reviewDraftPath = args["review-draft"];
   const sourceId = args["source-id"];
   const fromFile = args["from-file"];
+
+  if (reviewDraftPath) {
+    if (typeof reviewDraftPath !== "string") {
+      throw new Error("--review-draft requires a path value.");
+    }
+
+    await reviewDraft(reviewDraftPath);
+    return;
+  }
 
   if (!sourceId || args.help) {
     console.error(USAGE);
