@@ -52,12 +52,15 @@ const expectedCalendarYearsByCatoid = new Map([
   ["56", "2025-2026"],
   ["69", "2026-2027"],
 ]);
+const expectedCurrentEngineeringCatoid = "69";
+const expectedCurrentEngineeringSourceCount = 43;
 
 const requiredComputerEngineeringSourceIds = [
   "ualberta-engineering-computer-engineering-traditional-catoid-69-poid-110564",
+  "ualberta-engineering-computer-engineering-nanoscale-system-design-option-catoid-69-poid-110565",
   "ualberta-engineering-computer-engineering-coop-catoid-69-poid-110567",
+  "ualberta-engineering-computer-engineering-coop-nanoscale-system-design-option-catoid-69-poid-110569",
   "ualberta-engineering-computer-engineering-software-coop-catoid-69-poid-110574",
-  "ualberta-engineering-computer-engineering-nano-coop-catoid-69-poid-110565",
 ];
 
 const results = {
@@ -366,6 +369,9 @@ const checkEngineeringSourceRegistry = async () => {
   let unexplainedContentFallbacks = 0;
   let catoidYearMismatches = 0;
   let archivedCatoid56Rows = 0;
+  let currentEngineeringRows = 0;
+  let currentEngineeringRowsMissingPoid = 0;
+  let currentEngineeringRowsWithNonCalendarHost = 0;
 
   for (const row of rows) {
     for (const field of requiredSourceFields) {
@@ -411,6 +417,16 @@ const checkEngineeringSourceRegistry = async () => {
     if (row.catoid === "56") {
       archivedCatoid56Rows += 1;
     }
+
+    if (row.catoid === expectedCurrentEngineeringCatoid) {
+      currentEngineeringRows += 1;
+      if (typeof row.poid !== "string" || row.poid.trim() === "") {
+        currentEngineeringRowsMissingPoid += 1;
+      }
+      if (parsedUrl && parsedUrl.hostname !== allowedSourceHost) {
+        currentEngineeringRowsWithNonCalendarHost += 1;
+      }
+    }
   }
 
   if (missingRequiredFields > 0) fail(`${missingRequiredFields} required engineering source field value(s) are missing.`);
@@ -448,6 +464,30 @@ const checkEngineeringSourceRegistry = async () => {
 
   if (archivedCatoid56Rows > 0) {
     warn(`${archivedCatoid56Rows} engineering source row(s) use archived catoid=56 metadata; keep them clearly source-year scoped.`);
+  }
+
+  if (currentEngineeringRows === 0) {
+    fail(`Engineering source registry has no current catoid=${expectedCurrentEngineeringCatoid} source rows.`);
+  } else {
+    pass(`Engineering source registry includes ${currentEngineeringRows} current catoid=${expectedCurrentEngineeringCatoid} source row(s).`);
+  }
+
+  if (currentEngineeringRows < expectedCurrentEngineeringSourceCount) {
+    warn(`Engineering source registry has ${currentEngineeringRows} current catoid=${expectedCurrentEngineeringCatoid} row(s); expected at least ${expectedCurrentEngineeringSourceCount} from the official Engineering programs index.`);
+  } else {
+    pass(`Engineering source registry meets current catoid=${expectedCurrentEngineeringCatoid} coverage target (${expectedCurrentEngineeringSourceCount}).`);
+  }
+
+  if (currentEngineeringRowsMissingPoid > 0) {
+    fail(`${currentEngineeringRowsMissingPoid} current engineering source row(s) are missing poid.`);
+  } else {
+    pass("Current engineering source rows include poid values.");
+  }
+
+  if (currentEngineeringRowsWithNonCalendarHost > 0) {
+    fail(`${currentEngineeringRowsWithNonCalendarHost} current engineering source row(s) use a non-Calendar host.`);
+  } else {
+    pass(`Current engineering source rows use ${allowedSourceHost}.`);
   }
 
   const missingComputerEngineeringSourceIds = requiredComputerEngineeringSourceIds.filter((sourceId) => !sourceIdSet.has(sourceId));

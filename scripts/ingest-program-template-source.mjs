@@ -24,7 +24,7 @@ const LOCAL_TEMPLATE_IDS_BY_SOURCE_ID = {
   "ualberta-engineering-computer-engineering-coop-catoid-69-poid-110567": "ualberta-computer-engineering-coop",
   "ualberta-engineering-computer-engineering-software-coop-catoid-69-poid-110574":
     "ualberta-computer-engineering-software-coop",
-  "ualberta-engineering-computer-engineering-nano-coop-catoid-69-poid-110565":
+  "ualberta-engineering-computer-engineering-coop-nanoscale-system-design-option-catoid-69-poid-110569":
     "ualberta-computer-engineering-nano-coop",
 };
 
