@@ -4,7 +4,7 @@ template_id: ualberta-computer-engineering-traditional
 source_url: https://calendar.ualberta.ca/preview_program.php?catoid=69&poid=110564&returnto=20848
 source_label: University of Alberta Calendar - Computer Engineering Traditional
 extraction_method: direct-fetch
-extracted_at: 2026-06-01T15:01:23.267Z
+extracted_at: 2026-06-01T15:33:47.533Z
 source_hash: 30765a9cdf61a2b10f3f0e3c65566cb960310a35678dc9801c607474597cc33c
 ---
 

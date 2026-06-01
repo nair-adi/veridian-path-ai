@@ -4,13 +4,146 @@
   "source_url": "https://calendar.ualberta.ca/preview_program.php?catoid=69&poid=109966&returnto=20848",
   "source_label": "University of Alberta Calendar - Bachelor of Science in Engineering Qualifying Year",
   "extraction_method": "direct-fetch",
-  "extracted_at": "2026-06-01T15:01:21.037Z",
+  "extracted_at": "2026-06-01T15:33:45.934Z",
   "raw_source_path": "data/program-template-sources/raw/ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966.md",
   "source_hash": "83bf99c0948b47988b2b91c6fba47c8eea18f6e1b2950062158f1103e7ffcf1a",
   "review_status": "draft",
   "warnings": [
     "Fetched source looked like HTML; converted it to plain text with a conservative built-in extractor.",
-    "No draft rows were parsed. Confirm the source text includes visible Year and term headings plus course codes."
+    "Stopped main sequence parsing at reference section boundary: Notes"
   ],
-  "rows": []
+  "rows": [
+    {
+      "template_id": "draft:ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966",
+      "recommended_year": 1,
+      "recommended_term": "Fall",
+      "course_code": "CHEM 103",
+      "course_name": "Introductory University Chemistry I",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966; requires human review before promotion.",
+      "source_excerpt": "CHEM 103 - Introductory University Chemistry I",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966",
+      "recommended_year": 1,
+      "recommended_term": "Fall",
+      "course_code": "ENGG 100",
+      "course_name": "Success in Engineering",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966; requires human review before promotion.",
+      "source_excerpt": "ENGG 100 - Success in Engineering",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966",
+      "recommended_year": 1,
+      "recommended_term": "Fall",
+      "course_code": "ENGG 130",
+      "course_name": "Engineering Mechanics",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966; requires human review before promotion.",
+      "source_excerpt": "ENGG 130 - Engineering Mechanics",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966",
+      "recommended_year": 1,
+      "recommended_term": "Fall",
+      "course_code": "ENGL 199",
+      "course_name": "English for Engineering Students (see Note",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966; requires human review before promotion.",
+      "source_excerpt": "ENGL 199 - English for Engineering Students (see Note 2)",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966",
+      "recommended_year": 1,
+      "recommended_term": "Fall",
+      "course_code": "MATH 100",
+      "course_name": "Calculus for Engineering I",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966; requires human review before promotion.",
+      "source_excerpt": "MATH 100 - Calculus for Engineering I",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966",
+      "recommended_year": 1,
+      "recommended_term": "Fall",
+      "course_code": "PHYS 130",
+      "course_name": "Wave Motion, Optics, and Sound",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966; requires human review before promotion.",
+      "source_excerpt": "PHYS 130 - Wave Motion, Optics, and Sound",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966",
+      "recommended_year": 1,
+      "recommended_term": "Winter",
+      "course_code": "CHEM 105",
+      "course_name": "Introductory University Chemistry II",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966; requires human review before promotion.",
+      "source_excerpt": "CHEM 105 - Introductory University Chemistry II",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966",
+      "recommended_year": 1,
+      "recommended_term": "Winter",
+      "course_code": "ENCMP 100",
+      "course_name": "Computer Programming for Engineers (see Note",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966; requires human review before promotion.",
+      "source_excerpt": "ENCMP 100 - Computer Programming for Engineers (see Note 2)",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966",
+      "recommended_year": 1,
+      "recommended_term": "Winter",
+      "course_code": "ENGG 160",
+      "course_name": "Introduction to Engineering Design, Communication, and Profession",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966; requires human review before promotion.",
+      "source_excerpt": "ENGG 160 - Introduction to Engineering Design, Communication, and Profession",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966",
+      "recommended_year": 1,
+      "recommended_term": "Winter",
+      "course_code": "PH 131",
+      "course_name": "Mechanics",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966; requires human review before promotion.",
+      "source_excerpt": "EN PH 131 - Mechanics",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966",
+      "recommended_year": 1,
+      "recommended_term": "Winter",
+      "course_code": "MATH 101",
+      "course_name": "Calculus for Engineering II",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966; requires human review before promotion.",
+      "source_excerpt": "MATH 101 - Calculus for Engineering II",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966",
+      "recommended_year": 1,
+      "recommended_term": "Winter",
+      "course_code": "MATH 102",
+      "course_name": "Applied Linear Algebra",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-engineering-qualifying-year-catoid-69-poid-109966; requires human review before promotion.",
+      "source_excerpt": "MATH 102 - Applied Linear Algebra",
+      "review_status": "draft"
+    }
+  ]
 }

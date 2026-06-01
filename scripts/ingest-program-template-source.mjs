@@ -279,6 +279,17 @@ const parseTermHeading = (line) => {
   return term.charAt(0).toUpperCase() + term.slice(1);
 };
 
+const parseNumberedEngineeringTerm = (line) => {
+  const match = cleanLine(line).match(/^Term\s+([1-8])$/i);
+  if (!match) return null;
+
+  const termNumber = Number(match[1]);
+  return {
+    recommended_year: Math.ceil(termNumber / 2),
+    recommended_term: termNumber % 2 === 1 ? "Fall" : "Winter",
+  };
+};
+
 const isSequenceBoundaryLine = (line) => {
   const normalized = cleanLine(line).toLowerCase();
 
@@ -392,9 +403,15 @@ const parseDraftRows = (text, source, warnings) => {
       currentYear = year;
     }
 
-    const term = parseTermHeading(line);
-    if (term !== null) {
-      currentTerm = term;
+    const numberedTerm = parseNumberedEngineeringTerm(line);
+    if (numberedTerm !== null) {
+      currentYear = numberedTerm.recommended_year;
+      currentTerm = numberedTerm.recommended_term;
+    } else {
+      const term = parseTermHeading(line);
+      if (term !== null) {
+        currentTerm = term;
+      }
     }
 
     if (currentYear === null || currentTerm === null) {

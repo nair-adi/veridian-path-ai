@@ -4,7 +4,7 @@ template_id: ualberta-computer-engineering-nano-coop
 source_url: https://calendar.ualberta.ca/preview_program.php?catoid=69&poid=110565&returnto=20848
 source_label: University of Alberta Calendar - Computer Engineering Nano Co-op
 extraction_method: direct-fetch
-extracted_at: 2026-06-01T15:01:26.227Z
+extracted_at: 2026-06-01T15:33:49.217Z
 source_hash: e5a622b61104cab9e2ed14c87a6249c4e0a47b2519790f5f041482d48b7ad626
 ---
 
