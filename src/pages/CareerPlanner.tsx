@@ -42,6 +42,7 @@ import {
   deleteStudentCourse,
   loadStudentCourses,
   updateStudentCourseJourney,
+  upsertStudentCourse,
   type StudentCourseJourneyUpdateInput,
   type StudentCourseRow,
   type StudentCourseSource,
@@ -162,6 +163,13 @@ interface StudentJourneyGroup {
   courses: StudentJourneyCourse[];
 }
 
+interface TemplateSuggestionWithTerm {
+  course: ProgramTemplateCourse;
+  academic_year: string | null;
+  term: StudentCourseTerm | null;
+  termLabel: string;
+}
+
 interface StudentJourneyEditForm {
   course_status: StudentCourseStatus | "none";
   academic_year: string;
@@ -251,6 +259,9 @@ const profileRowToForm = (profile: StudentProfileRow): ProfileForm => ({
 
 const normalizeIdentityPart = (value?: string | number | null) =>
   String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+
+const normalizeCourseCode = (value?: string | null) =>
+  String(value ?? "").trim().toLowerCase().replace(/\s+/g, "");
 
 const uniqueItems = (items: string[]) => Array.from(new Set(items.filter(Boolean)));
 
@@ -407,6 +418,40 @@ const findSavedMapForStudentCourse = (course: StudentCourseRow, savedRows: Saved
   }
 
   return undefined;
+};
+
+const findSavedMapForTemplateCourse = (course: ProgramTemplateCourse, savedRows: SavedCourseMapRow[]) => {
+  const courseCode = normalizeCourseCode(course.course_code);
+  if (courseCode) {
+    const codeMatch = savedRows.find((row) => {
+      const input = getSavedCourseInput(row);
+      return normalizeCourseCode(input?.course_code) === courseCode;
+    });
+    if (codeMatch) return codeMatch;
+  }
+
+  const courseName = normalizeIdentityPart(course.course_name);
+  if (courseName) {
+    return savedRows.find((row) => {
+      const input = getSavedCourseInput(row);
+      return normalizeIdentityPart(input?.course_name) === courseName;
+    });
+  }
+
+  return undefined;
+};
+
+const coursesMatchByCodeOrName = (
+  left: { course_code?: string | null; course_name?: string | null },
+  right: { course_code?: string | null; course_name?: string | null },
+) => {
+  const leftCode = normalizeCourseCode(left.course_code);
+  const rightCode = normalizeCourseCode(right.course_code);
+  if (leftCode && rightCode) return leftCode === rightCode;
+
+  const leftName = normalizeIdentityPart(left.course_name);
+  const rightName = normalizeIdentityPart(right.course_name);
+  return Boolean(leftName && rightName && leftName === rightName);
 };
 
 const studentCoursesToEvidence = (courses: StudentCourseRow[], savedRows: SavedCourseMapRow[]) =>
@@ -1057,6 +1102,7 @@ const CareerPlanner = () => {
   const [editForm, setEditForm] = useState<StudentJourneyEditForm | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [savingJourneyId, setSavingJourneyId] = useState<string | null>(null);
+  const [addingTemplateCourseKey, setAddingTemplateCourseKey] = useState<string | null>(null);
   const [pendingDeleteCourse, setPendingDeleteCourse] = useState<StudentJourneyCourse | null>(null);
   const [deletingJourneyId, setDeletingJourneyId] = useState<string | null>(null);
   const selectedWhatIf = whatIfCourses.find((course) => course.id === selectedWhatIfId) ?? whatIfCourses[0];
@@ -1109,6 +1155,16 @@ const CareerPlanner = () => {
   const displayedStudentJourneyGroups = hasProfileJourneySkeleton
     ? profileJourneySkeletonGroups
     : studentJourneyGroups;
+  const activeTemplateSuggestions: TemplateSuggestionWithTerm[] = profileJourneySkeletonGroups.flatMap((group) =>
+    (group.suggestedCourses ?? []).map((course) => ({
+      course,
+      academic_year: group.academic_year ?? null,
+      term: group.term ?? null,
+      termLabel: group.name,
+    })),
+  );
+  const findTemplateSuggestionForStudentCourse = (course: StudentCourseRow) =>
+    activeTemplateSuggestions.find((suggestion) => coursesMatchByCodeOrName(course, suggestion.course));
   const activeTemplateHasCourseRows = Boolean(studentProfile?.active_template_id && activeTemplateCourses.length > 0);
   const profileAwareProgramTemplatePreviews = [...programTemplatePreviews].sort((left, right) => {
     const activeTemplateId = studentProfile?.active_template_id;
@@ -1312,6 +1368,51 @@ const CareerPlanner = () => {
       toast({ title: "Could not remove journey course", description: message, variant: "destructive" });
     } finally {
       setDeletingJourneyId(null);
+    }
+  };
+
+  const addTemplateCourseToJourney = async (course: ProgramTemplateCourse, group: StudentJourneyGroup) => {
+    if (!group.academic_year || !group.term) {
+      toast({
+        title: "Could not add template suggestion",
+        description: "This template suggestion is missing a term in the profile timeline.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const existing = loadedStudentCourses.find((studentCourse) => coursesMatchByCodeOrName(studentCourse, course));
+    if (existing) {
+      toast({
+        title: "Already in your journey",
+        description: `${course.course_code} already exists as a student-owned journey course.`,
+      });
+      return;
+    }
+
+    const addKey = `${group.id}-${course.course_code}-${course.requirement_type}`;
+    setAddingTemplateCourseKey(addKey);
+    try {
+      await upsertStudentCourse(getDemoUserId(), {
+        university: studentProfile?.university ?? "University of Alberta",
+        program: studentProfile?.program ?? studentProfile?.discipline ?? "Computer Engineering",
+        course_code: course.course_code,
+        course_name: course.course_name,
+        academic_year: group.academic_year,
+        term: group.term,
+        course_status: "Planned",
+        course_source: "Added by student",
+        selected_from_catalogue: false,
+      });
+      await refreshStudentCourses();
+      toast({ title: "Added to your journey", description: `${course.course_code} is now student-owned and editable.` });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not add this template suggestion.";
+      // eslint-disable-next-line no-console
+      console.error("[CareerPlanner] template suggestion add failed:", error);
+      toast({ title: "Could not add template suggestion", description: message, variant: "destructive" });
+    } finally {
+      setAddingTemplateCourseKey(null);
     }
   };
 
@@ -1679,9 +1780,16 @@ const CareerPlanner = () => {
             <div className="space-y-4">
               <div className="rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
                 {hasProfileJourneySkeleton ? (
-                  <p>
-                    This is a planning timeline based on your profile. Explicit courses are student-added; empty terms are placeholders. It is not a transcript or official degree audit.
-                  </p>
+                  <div className="space-y-1">
+                    <p>
+                      This is a planning timeline based on your profile. Explicit courses are student-added; empty terms are placeholders. It is not a transcript or official degree audit.
+                    </p>
+                    {activeTemplateHasCourseRows && (
+                      <p>
+                        Template suggestions are read-only planning references. Add a suggestion to your journey if you want to edit its term, status, or details.
+                      </p>
+                    )}
+                  </div>
                 ) : (
                   <p>
                     Courses shown here are based on what you explicitly added to your journey. This is a planning view, not a university-verified record.
@@ -1728,6 +1836,12 @@ const CareerPlanner = () => {
                             const hiddenSkillCount = Math.max(course.evidence.length - DEFAULT_VISIBLE_SKILLS, 0);
                             const isEditing = editingCourseId === course.row.id;
                             const currentEditForm = isEditing ? editForm : null;
+                            const templateSuggestionMatch = findTemplateSuggestionForStudentCourse(course.row);
+                            const hasSameTermTemplateSuggestion = Boolean(
+                              templateSuggestionMatch &&
+                                templateSuggestionMatch.academic_year === course.row.academic_year &&
+                                templateSuggestionMatch.term === course.row.term,
+                            );
 
                             return (
                               <div key={course.row.id} className="rounded-md border border-border bg-background p-3">
@@ -1783,6 +1897,13 @@ const CareerPlanner = () => {
                                     </div>
                                   </div>
                                 </div>
+                                {templateSuggestionMatch && (
+                                  <div className="mb-3 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+                                    {hasSameTermTemplateSuggestion
+                                      ? "This course also appears as a template suggestion for this term. Keep both if intentional, or edit/remove your student-added course."
+                                      : `This course also appears in your active template in ${templateSuggestionMatch.termLabel}. Review your student-added term if needed.`}
+                                  </div>
+                                )}
                                 {currentEditForm && (
                                   <div className="mb-3 rounded-md border border-border bg-muted/30 p-3">
                                     <div className="mb-3">
@@ -1938,27 +2059,87 @@ const CareerPlanner = () => {
                               </div>
                             );
                           })}
-                          {suggestedCourses.map((course) => (
-                            <div
-                              key={`${group.id}-template-${course.course_code}-${course.requirement_type}`}
-                              className="rounded-md border border-dashed border-border bg-muted/20 p-3"
-                            >
-                              <div className="mb-2 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                                <div>
-                                  <p className="text-sm font-semibold text-foreground">{course.course_code}</p>
-                                  <p className="text-sm text-muted-foreground leading-snug">
-                                    {course.course_name || "Course name pending verification"}
-                                  </p>
+                          {suggestedCourses.map((course) => {
+                            const templateCourseKey = `template-${group.id}-${course.course_code}-${course.requirement_type}`;
+                            const matchingStudentCourse = loadedStudentCourses.find((studentCourse) =>
+                              coursesMatchByCodeOrName(studentCourse, course),
+                            );
+                            const savedMapMatch = findSavedMapForTemplateCourse(course, loadedSavedCourseMaps);
+                            const templateEvidence = savedMapMatch ? uniqueItems(savedMapMatch.skills || []) : [];
+                            const visibleTemplateSkills = expandedCourseSkills[templateCourseKey]
+                              ? templateEvidence
+                              : templateEvidence.slice(0, DEFAULT_VISIBLE_SKILLS);
+                            const hiddenTemplateSkillCount = Math.max(templateEvidence.length - DEFAULT_VISIBLE_SKILLS, 0);
+                            const addKey = `${group.id}-${course.course_code}-${course.requirement_type}`;
+                            const isAddingTemplateCourse = addingTemplateCourseKey === addKey;
+
+                            return (
+                              <div
+                                key={`${group.id}-template-${course.course_code}-${course.requirement_type}`}
+                                className="rounded-md border border-dashed border-border bg-muted/20 p-3"
+                              >
+                                <div className="mb-2 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                                  <div>
+                                    <p className="text-sm font-semibold text-foreground">{course.course_code}</p>
+                                    <p className="text-sm text-muted-foreground leading-snug">
+                                      {course.course_name || "Course name pending verification"}
+                                    </p>
+                                  </div>
+                                  <div className="flex flex-col gap-2 sm:items-end">
+                                    <Badge variant="secondary" className="w-fit">
+                                      Suggested from template
+                                    </Badge>
+                                    {matchingStudentCourse ? (
+                                      <Badge variant="outline" className="w-fit">
+                                        Already in your journey
+                                      </Badge>
+                                    ) : (
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => addTemplateCourseToJourney(course, group)}
+                                        disabled={isAddingTemplateCourse}
+                                      >
+                                        {isAddingTemplateCourse ? "Adding..." : "Add to my journey"}
+                                      </Button>
+                                    )}
+                                  </div>
                                 </div>
-                                <Badge variant="secondary" className="w-fit">
-                                  Suggested from template
-                                </Badge>
+                                {templateEvidence.length > 0 ? (
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {visibleTemplateSkills.map((skill) => (
+                                      <Badge key={skill} variant="outline" className="text-xs">
+                                        {skill}
+                                      </Badge>
+                                    ))}
+                                    {hiddenTemplateSkillCount > 0 && !expandedCourseSkills[templateCourseKey] && (
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleCourseSkills(templateCourseKey)}
+                                        className="inline-flex items-center rounded-full border border-border px-2.5 py-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                                      >
+                                        +{hiddenTemplateSkillCount} more
+                                      </button>
+                                    )}
+                                    {hiddenTemplateSkillCount > 0 && expandedCourseSkills[templateCourseKey] && (
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleCourseSkills(templateCourseKey)}
+                                        className="inline-flex items-center rounded-full border border-border px-2.5 py-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                                      >
+                                        Show fewer
+                                      </button>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <Badge variant="outline" className="text-xs">
+                                    No saved map evidence linked yet
+                                  </Badge>
+                                )}
                               </div>
-                              <p className="text-xs text-muted-foreground">
-                                Planning preview only. This is not a student-confirmed journey course.
-                              </p>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                         ) : (
                           <div className="rounded-md border border-dashed border-border bg-muted/20 p-4 text-sm text-muted-foreground">
