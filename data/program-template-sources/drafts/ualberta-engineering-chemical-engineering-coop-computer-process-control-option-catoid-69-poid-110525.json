@@ -1,0 +1,259 @@
+{
+  "source_id": "ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+  "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+  "source_url": "https://calendar.ualberta.ca/preview_program.php?catoid=69&poid=110525&returnto=20848",
+  "source_label": "University of Alberta Calendar - Bachelor of Science in Chemical Engineering Co-op Computer Process Control Option",
+  "extraction_method": "direct-fetch",
+  "extracted_at": "2026-06-02T04:32:01.551Z",
+  "raw_source_path": "data/program-template-sources/raw/ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525.md",
+  "source_hash": "2972f58cf9ff662b6b61db441ae8fad4209e0f364e4747935b90c4c455781e1b",
+  "review_status": "draft",
+  "warnings": [
+    "Fetched source looked like HTML; converted it to plain text with a conservative built-in extractor.",
+    "Stopped main sequence parsing at reference section boundary: Notes"
+  ],
+  "rows": [
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 2,
+      "recommended_term": "Fall",
+      "course_code": "Complementary Studies Elective",
+      "course_name": null,
+      "requirement_type": "Complementary Studies",
+      "notes": "Draft slot parsed from official Calendar text; requires human review before promotion.",
+      "source_excerpt": "Complementary Studies Elective (3-0-0)",
+      "review_status": "needs-review"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 2,
+      "recommended_term": "Fall",
+      "course_code": "CHEM 261",
+      "course_name": "Organic Chemistry I",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525; requires human review before promotion.",
+      "source_excerpt": "CHEM 261 - Organic Chemistry I",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 2,
+      "recommended_term": "Fall",
+      "course_code": "CME 200",
+      "course_name": "Introduction to Chemical and Materials Engineering",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525; requires human review before promotion.",
+      "source_excerpt": "CME 200 - Introduction to Chemical and Materials Engineering",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 2,
+      "recommended_term": "Fall",
+      "course_code": "ECE 202",
+      "course_name": "Electrical Circuits I",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525; requires human review before promotion.",
+      "source_excerpt": "ECE 202 - Electrical Circuits I",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 2,
+      "recommended_term": "Fall",
+      "course_code": "ECE 210",
+      "course_name": "Introduction to Digital Logic Design",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525; requires human review before promotion.",
+      "source_excerpt": "ECE 210 - Introduction to Digital Logic Design",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 2,
+      "recommended_term": "Fall",
+      "course_code": "ENGG 299",
+      "course_name": "Orientation to Cooperative Education",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525; requires human review before promotion.",
+      "source_excerpt": "ENGG 299 - Orientation to Cooperative Education",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 2,
+      "recommended_term": "Fall",
+      "course_code": "MATH 209",
+      "course_name": "Calculus for Engineering III",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525; requires human review before promotion.",
+      "source_excerpt": "MATH 209 - Calculus for Engineering III",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 2,
+      "recommended_term": "Winter",
+      "course_code": "Complementary Studies Elective",
+      "course_name": null,
+      "requirement_type": "Complementary Studies",
+      "notes": "Draft slot parsed from official Calendar text; requires human review before promotion.",
+      "source_excerpt": "Complementary Studies Elective (3-0-0)",
+      "review_status": "needs-review"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 2,
+      "recommended_term": "Winter",
+      "course_code": "CME 265",
+      "course_name": "Process Analysis",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525; requires human review before promotion.",
+      "source_excerpt": "CME 265 - Process Analysis",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 2,
+      "recommended_term": "Winter",
+      "course_code": "MATH 201",
+      "course_name": "Differential Equations",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525; requires human review before promotion.",
+      "source_excerpt": "MATH 201 - Differential Equations",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 2,
+      "recommended_term": "Winter",
+      "course_code": "STAT 235",
+      "course_name": "Introductory Statistics for Engineering",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525; requires human review before promotion.",
+      "source_excerpt": "STAT 235 - Introductory Statistics for Engineering",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 2,
+      "recommended_term": "Summer",
+      "course_code": "WKEXP 901",
+      "course_name": "Engineering Work Experience I",
+      "requirement_type": "Co-op Work Term",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525; requires human review before promotion.",
+      "source_excerpt": "WKEXP 901 - Engineering Work Experience I",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 3,
+      "recommended_term": "Fall",
+      "course_code": "WKEXP 902",
+      "course_name": "Engineering Work Experience II",
+      "requirement_type": "Co-op Work Term",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525; requires human review before promotion.",
+      "source_excerpt": "WKEXP 902 - Engineering Work Experience II",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 3,
+      "recommended_term": "Winter",
+      "course_code": "Technical Elective",
+      "course_name": null,
+      "requirement_type": "Technical Elective",
+      "notes": "Draft slot parsed from official Calendar text; requires human review before promotion.",
+      "source_excerpt": "Program and Technical Elective (3-1s-0)",
+      "review_status": "needs-review"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 3,
+      "recommended_term": "Winter",
+      "course_code": "Elective Slot",
+      "course_name": null,
+      "requirement_type": "Elective Slot",
+      "notes": "Draft slot parsed from official Calendar text; requires human review before promotion.",
+      "source_excerpt": "ITS Elective (3-0-0)",
+      "review_status": "needs-review"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 3,
+      "recommended_term": "Summer",
+      "course_code": "ENGG 404",
+      "course_name": "Engineering Safety and Risk Management-Leadership in Risk Management",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525; requires human review before promotion.",
+      "source_excerpt": "ENGG 404 - Engineering Safety and Risk Management-Leadership in Risk Management",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 4,
+      "recommended_term": "Fall",
+      "course_code": "WKEXP 903",
+      "course_name": "Engineering Work Experience III",
+      "requirement_type": "Co-op Work Term",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525; requires human review before promotion.",
+      "source_excerpt": "WKEXP 903 - Engineering Work Experience III",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 4,
+      "recommended_term": "Winter",
+      "course_code": "Technical Elective",
+      "course_name": null,
+      "requirement_type": "Technical Elective",
+      "notes": "Draft slot parsed from official Calendar text; requires human review before promotion.",
+      "source_excerpt": "Program and Technical Elective (3-1s-0)",
+      "review_status": "needs-review"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 4,
+      "recommended_term": "Winter",
+      "course_code": "CME 481",
+      "course_name": "Colloquium I",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525; requires human review before promotion.",
+      "source_excerpt": "CME 481 - Colloquium I",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 4,
+      "recommended_term": "Summer",
+      "course_code": "WKEXP 904",
+      "course_name": "Engineering Work Experience IV",
+      "requirement_type": "Co-op Work Term",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525; requires human review before promotion.",
+      "source_excerpt": "WKEXP 904 - Engineering Work Experience IV",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 5,
+      "recommended_term": "Fall",
+      "course_code": "WKEXP 905",
+      "course_name": "Engineering Work Experience V",
+      "requirement_type": "Co-op Work Term",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525; requires human review before promotion.",
+      "source_excerpt": "WKEXP 905 - Engineering Work Experience V",
+      "review_status": "draft"
+    },
+    {
+      "template_id": "draft:ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525",
+      "recommended_year": 5,
+      "recommended_term": "Winter",
+      "course_code": "ENGG 400",
+      "course_name": "The Practice of the Engineering Profession",
+      "requirement_type": "Required",
+      "notes": "Draft parsed from official Calendar source ualberta-engineering-chemical-engineering-coop-computer-process-control-option-catoid-69-poid-110525; requires human review before promotion.",
+      "source_excerpt": "ENGG 400 - The Practice of the Engineering Profession",
+      "review_status": "draft"
+    }
+  ]
+}

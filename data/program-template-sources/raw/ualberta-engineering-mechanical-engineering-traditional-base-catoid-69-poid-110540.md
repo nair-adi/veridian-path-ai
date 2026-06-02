@@ -4,8 +4,8 @@ template_id: draft:ualberta-engineering-mechanical-engineering-traditional-base-
 source_url: https://calendar.ualberta.ca/preview_program.php?catoid=69&poid=110540&returnto=20848
 source_label: University of Alberta Calendar - Bachelor of Science in Mechanical Engineering Traditional (base)
 extraction_method: direct-fetch
-extracted_at: 2026-06-01T15:33:46.775Z
-source_hash: d7c5c804c4c60badb8d397cf12386b1cc04c62e35ec75408ea4d880ea33358aa
+extracted_at: 2026-06-02T04:32:15.889Z
+source_hash: 402b3899011987dc15b5b140c964de32499eaafff53112d6fca4f86aa3a8d8be
 ---
 
 # Raw Program Template Source
@@ -407,7 +407,7 @@ University of Alberta
  
 
  
-Jun 01, 2026
+Jun 02, 2026
 
  
 

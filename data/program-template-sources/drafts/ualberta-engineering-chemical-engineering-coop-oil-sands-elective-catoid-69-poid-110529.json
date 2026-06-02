@@ -1,0 +1,16 @@
+{
+  "source_id": "ualberta-engineering-chemical-engineering-coop-oil-sands-elective-catoid-69-poid-110529",
+  "template_id": "draft:ualberta-engineering-chemical-engineering-coop-oil-sands-elective-catoid-69-poid-110529",
+  "source_url": "https://calendar.ualberta.ca/preview_program.php?catoid=69&poid=110529&returnto=20848",
+  "source_label": "University of Alberta Calendar - Bachelor of Science in Chemical Engineering Co-op Oil Sands Elective",
+  "extraction_method": "direct-fetch",
+  "extracted_at": "2026-06-02T04:32:02.053Z",
+  "raw_source_path": "data/program-template-sources/raw/ualberta-engineering-chemical-engineering-coop-oil-sands-elective-catoid-69-poid-110529.md",
+  "source_hash": "d37a3c0ba0c32c2938c3c55e8ea231f920a73cc02b5c5b77e03a4ca1e7427a82",
+  "review_status": "draft",
+  "warnings": [
+    "Fetched source looked like HTML; converted it to plain text with a conservative built-in extractor.",
+    "No draft rows were parsed. Confirm the source text includes visible Year and term headings plus course codes."
+  ],
+  "rows": []
+}

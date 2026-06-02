@@ -4,9 +4,9 @@
   "source_url": "https://calendar.ualberta.ca/preview_program.php?catoid=69&poid=110564&returnto=20848",
   "source_label": "University of Alberta Calendar - Computer Engineering Traditional",
   "extraction_method": "direct-fetch",
-  "extracted_at": "2026-06-01T15:33:47.533Z",
+  "extracted_at": "2026-06-02T04:32:06.660Z",
   "raw_source_path": "data/program-template-sources/raw/ualberta-engineering-computer-engineering-traditional-catoid-69-poid-110564.md",
-  "source_hash": "30765a9cdf61a2b10f3f0e3c65566cb960310a35678dc9801c607474597cc33c",
+  "source_hash": "656e08a261747705e244a40544354799d6ef214270c398f62824385c5afc0fd1",
   "review_status": "draft",
   "warnings": [
     "Fetched source looked like HTML; converted it to plain text with a conservative built-in extractor.",

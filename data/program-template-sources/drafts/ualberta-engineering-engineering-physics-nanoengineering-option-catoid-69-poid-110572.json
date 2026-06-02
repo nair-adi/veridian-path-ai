@@ -1,0 +1,16 @@
+{
+  "source_id": "ualberta-engineering-engineering-physics-nanoengineering-option-catoid-69-poid-110572",
+  "template_id": "draft:ualberta-engineering-engineering-physics-nanoengineering-option-catoid-69-poid-110572",
+  "source_url": "https://calendar.ualberta.ca/preview_program.php?catoid=69&poid=110572&returnto=20848",
+  "source_label": "University of Alberta Calendar - Bachelor of Science in Engineering Physics Nanoengineering Option",
+  "extraction_method": "direct-fetch",
+  "extracted_at": "2026-06-02T04:32:13.174Z",
+  "raw_source_path": "data/program-template-sources/raw/ualberta-engineering-engineering-physics-nanoengineering-option-catoid-69-poid-110572.md",
+  "source_hash": "02bb77767feff4854a7f8fd599fc7161d47b2fde5b335686a1e53f30ea89626e",
+  "review_status": "draft",
+  "warnings": [
+    "Fetched source looked like HTML; converted it to plain text with a conservative built-in extractor.",
+    "No draft rows were parsed. Confirm the source text includes visible Year and term headings plus course codes."
+  ],
+  "rows": []
+}

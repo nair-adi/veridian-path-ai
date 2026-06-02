@@ -4,8 +4,8 @@ template_id: draft:ualberta-engineering-engineering-qualifying-year-catoid-69-po
 source_url: https://calendar.ualberta.ca/preview_program.php?catoid=69&poid=109966&returnto=20848
 source_label: University of Alberta Calendar - Bachelor of Science in Engineering Qualifying Year
 extraction_method: direct-fetch
-extracted_at: 2026-06-01T15:33:45.934Z
-source_hash: 83bf99c0948b47988b2b91c6fba47c8eea18f6e1b2950062158f1103e7ffcf1a
+extracted_at: 2026-06-02T04:31:56.282Z
+source_hash: 5a9e32b66770264cd1bf61d9bdce8f4328f3215f30db889072c9d40493c1baee
 ---
 
 # Raw Program Template Source
@@ -407,7 +407,7 @@ University of Alberta
  
 
  
-Jun 01, 2026
+Jun 02, 2026
 
  
 
