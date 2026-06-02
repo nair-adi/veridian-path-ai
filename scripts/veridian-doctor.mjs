@@ -62,6 +62,8 @@ const requiredComputerEngineeringSourceIds = [
   "ualberta-engineering-computer-engineering-coop-nanoscale-system-design-option-catoid-69-poid-110569",
   "ualberta-engineering-computer-engineering-software-coop-catoid-69-poid-110574",
 ];
+const pilotProgramTemplateCourseId = "ualberta-computer-engineering-software-coop";
+const pilotProgramTemplateCourseRequirementTypes = new Set(["Required", "Co-op Work Term"]);
 
 const results = {
   pass: 0,
@@ -131,6 +133,31 @@ const extractObjectField = (objectText, fieldName) => {
   if (!match) return undefined;
   if (match[1] === "null") return null;
   return match[2].replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+};
+
+const extractObjectNumberField = (objectText, fieldName) => {
+  const pattern = new RegExp(`${fieldName}:\\s*(\\d+)`);
+  const match = objectText.match(pattern);
+  return match ? Number(match[1]) : undefined;
+};
+
+const parseProgramTemplateCourseRows = (text) => {
+  const arrayBody = extractProgramTemplateCourseArray(text);
+  if (arrayBody === null) return null;
+
+  return [...arrayBody.matchAll(/\{\s*template_id:\s*(?:"[^"]+"|null),[\s\S]*?\n\s*\}/g)].map((match, index) => {
+    const objectText = match[0];
+    return {
+      index,
+      template_id: extractObjectField(objectText, "template_id"),
+      recommended_year: extractObjectNumberField(objectText, "recommended_year"),
+      recommended_term: extractObjectField(objectText, "recommended_term"),
+      course_code: extractObjectField(objectText, "course_code"),
+      course_name: extractObjectField(objectText, "course_name"),
+      requirement_type: extractObjectField(objectText, "requirement_type"),
+      notes: extractObjectField(objectText, "notes"),
+    };
+  });
 };
 
 const parseEngineeringSourceRows = (text) => {
@@ -503,16 +530,55 @@ const checkEngineeringSourceRegistry = async () => {
     return;
   }
 
-  const courseArrayBody = extractProgramTemplateCourseArray(programTemplateSeed);
-  if (courseArrayBody === null) {
-    warn("Could not locate PROGRAM_TEMPLATE_COURSES array for static empty-course check.");
+  const programTemplateCourses = parseProgramTemplateCourseRows(programTemplateSeed);
+  if (programTemplateCourses === null) {
+    warn("Could not locate PROGRAM_TEMPLATE_COURSES array for static pilot-course checks.");
     return;
   }
 
-  if (stripStaticComments(courseArrayBody)) {
-    fail("PROGRAM_TEMPLATE_COURSES appears to contain course rows; source-registry work should remain metadata-only.");
+  if (programTemplateCourses.length === 0) {
+    warn("PROGRAM_TEMPLATE_COURSES is empty; Software Co-op pilot promotion rows are expected once verified.");
+    return;
+  }
+
+  const nonPilotRows = programTemplateCourses.filter((row) => row.template_id !== pilotProgramTemplateCourseId);
+  if (nonPilotRows.length > 0) {
+    fail(`${nonPilotRows.length} ProgramTemplateCourse row(s) use non-pilot template IDs.`);
   } else {
-    pass("Program template course rows remain empty.");
+    pass(`Program template course rows are scoped to pilot template ${pilotProgramTemplateCourseId}.`);
+  }
+
+  const missingCourseFields = programTemplateCourses.flatMap((row) => {
+    const missing = [];
+    if (typeof row.template_id !== "string" || row.template_id.trim() === "") missing.push("template_id");
+    if (!Number.isInteger(row.recommended_year)) missing.push("recommended_year");
+    if (typeof row.recommended_term !== "string" || row.recommended_term.trim() === "") missing.push("recommended_term");
+    if (typeof row.course_code !== "string" || row.course_code.trim() === "") missing.push("course_code");
+    if (typeof row.requirement_type !== "string" || row.requirement_type.trim() === "") missing.push("requirement_type");
+    return missing.map((field) => `row ${row.index + 1}: ${field}`);
+  });
+  if (missingCourseFields.length > 0) {
+    fail(`ProgramTemplateCourse row(s) are missing required field(s): ${missingCourseFields.join(", ")}`);
+  } else {
+    pass("Program template course rows include required fields.");
+  }
+
+  const invalidPilotRequirementTypes = programTemplateCourses.filter(
+    (row) => !pilotProgramTemplateCourseRequirementTypes.has(row.requirement_type),
+  );
+  if (invalidPilotRequirementTypes.length > 0) {
+    fail(
+      `${invalidPilotRequirementTypes.length} ProgramTemplateCourse row(s) use non-pilot requirement types; only Required and Co-op Work Term are allowed.`,
+    );
+  } else {
+    pass("Program template course rows use pilot-allowed requirement types.");
+  }
+
+  const rowsWithoutSourceNotes = programTemplateCourses.filter((row) => !/verified safe candidate|source excerpt/i.test(row.notes ?? ""));
+  if (rowsWithoutSourceNotes.length > 0) {
+    warn(`${rowsWithoutSourceNotes.length} ProgramTemplateCourse row(s) lack source/verification notes.`);
+  } else {
+    pass("Program template course rows include source/verification notes.");
   }
 };
 
