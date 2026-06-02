@@ -177,6 +177,11 @@ interface StudentJourneyEditForm {
   course_source: StudentCourseSource | "none";
 }
 
+interface EmptyTermAddForm {
+  course_code: string;
+  course_name: string;
+}
+
 type ProfileForm = Omit<StudentProfileUpsertInput, "program" | "variant" | "discipline"> & {
   program: string | null;
   variant: string | null;
@@ -223,6 +228,7 @@ const evidenceStateVariant = (
 
 const DEFAULT_VISIBLE_COURSES = 4;
 const DEFAULT_VISIBLE_SKILLS = 4;
+const QUALIFYING_YEAR_TEMPLATE_ID = "ualberta-engineering-qualifying-year";
 
 const yearOfStudyFromProfile = (profile: StudentProfileRow): StudentProfileYearOfStudy =>
   profile.year_of_study ?? (profile.engineering_stage === "First Year" ? "First Year" : "Second Year");
@@ -1091,6 +1097,7 @@ const CareerPlanner = () => {
   const [expandedSemesters, setExpandedSemesters] = useState<Record<string, boolean>>({});
   const [expandedCourseSkills, setExpandedCourseSkills] = useState<Record<string, boolean>>({});
   const [expandedPathways, setExpandedPathways] = useState<Record<string, boolean>>({});
+  const [showEmptyTerms, setShowEmptyTerms] = useState(false);
   const [savedCourseMaps, setSavedCourseMaps] = useState<SavedCourseMapRow[] | null>(null);
   const [studentCourses, setStudentCourses] = useState<StudentCourseRow[] | null>(null);
   const [studentProfile, setStudentProfile] = useState<StudentProfileRow | null>(null);
@@ -1103,6 +1110,9 @@ const CareerPlanner = () => {
   const [editError, setEditError] = useState<string | null>(null);
   const [savingJourneyId, setSavingJourneyId] = useState<string | null>(null);
   const [addingTemplateCourseKey, setAddingTemplateCourseKey] = useState<string | null>(null);
+  const [emptyTermAddGroupId, setEmptyTermAddGroupId] = useState<string | null>(null);
+  const [emptyTermAddForm, setEmptyTermAddForm] = useState<EmptyTermAddForm>({ course_code: "", course_name: "" });
+  const [addingEmptyTermGroupId, setAddingEmptyTermGroupId] = useState<string | null>(null);
   const [pendingDeleteCourse, setPendingDeleteCourse] = useState<StudentJourneyCourse | null>(null);
   const [deletingJourneyId, setDeletingJourneyId] = useState<string | null>(null);
   const selectedWhatIf = whatIfCourses.find((course) => course.id === selectedWhatIfId) ?? whatIfCourses[0];
@@ -1139,9 +1149,12 @@ const CareerPlanner = () => {
     courses: getProgramTemplateCourses(template.template_id),
     groups: groupTemplateCoursesByYearTerm(template.template_id),
   }));
-  const activeTemplateCourses = studentProfile?.active_template_id
-    ? getProgramTemplateCourses(studentProfile.active_template_id)
-    : [];
+  const qualifyingYearTemplateCourses = studentProfile ? getProgramTemplateCourses(QUALIFYING_YEAR_TEMPLATE_ID) : [];
+  const activeDisciplineTemplateCourses =
+    studentProfile?.active_template_id && studentProfile.active_template_id !== QUALIFYING_YEAR_TEMPLATE_ID
+      ? getProgramTemplateCourses(studentProfile.active_template_id)
+      : [];
+  const activeTemplateCourses = [...qualifyingYearTemplateCourses, ...activeDisciplineTemplateCourses];
   const profileJourneySkeletonGroups =
     !isJourneyDataLoading && studentProfile
       ? buildProfileJourneySkeletonGroups(
@@ -1152,8 +1165,16 @@ const CareerPlanner = () => {
         )
       : [];
   const hasProfileJourneySkeleton = profileJourneySkeletonGroups.length > 0;
-  const displayedStudentJourneyGroups = hasProfileJourneySkeleton
+  const hiddenEmptyTermCount = profileJourneySkeletonGroups.filter(
+    (group) => group.kind !== "unscheduled" && group.courses.length === 0 && (group.suggestedCourses ?? []).length === 0,
+  ).length;
+  const visibleProfileJourneySkeletonGroups = showEmptyTerms
     ? profileJourneySkeletonGroups
+    : profileJourneySkeletonGroups.filter(
+        (group) => group.kind === "unscheduled" || group.courses.length > 0 || (group.suggestedCourses ?? []).length > 0,
+      );
+  const displayedStudentJourneyGroups = hasProfileJourneySkeleton
+    ? visibleProfileJourneySkeletonGroups
     : studentJourneyGroups;
   const activeTemplateSuggestions: TemplateSuggestionWithTerm[] = profileJourneySkeletonGroups.flatMap((group) =>
     (group.suggestedCourses ?? []).map((course) => ({
@@ -1165,7 +1186,7 @@ const CareerPlanner = () => {
   );
   const findTemplateSuggestionForStudentCourse = (course: StudentCourseRow) =>
     activeTemplateSuggestions.find((suggestion) => coursesMatchByCodeOrName(course, suggestion.course));
-  const activeTemplateHasCourseRows = Boolean(studentProfile?.active_template_id && activeTemplateCourses.length > 0);
+  const activeTemplateHasCourseRows = Boolean(studentProfile && activeTemplateCourses.length > 0);
   const profileAwareProgramTemplatePreviews = [...programTemplatePreviews].sort((left, right) => {
     const activeTemplateId = studentProfile?.active_template_id;
     if (!activeTemplateId) return 0;
@@ -1413,6 +1434,62 @@ const CareerPlanner = () => {
       toast({ title: "Could not add template suggestion", description: message, variant: "destructive" });
     } finally {
       setAddingTemplateCourseKey(null);
+    }
+  };
+
+  const startAddingEmptyTermCourse = (group: StudentJourneyGroup) => {
+    setEmptyTermAddGroupId(group.id);
+    setEmptyTermAddForm({ course_code: "", course_name: "" });
+  };
+
+  const cancelAddingEmptyTermCourse = () => {
+    setEmptyTermAddGroupId(null);
+    setEmptyTermAddForm({ course_code: "", course_name: "" });
+  };
+
+  const addCourseToEmptyTerm = async (group: StudentJourneyGroup) => {
+    const courseCode = emptyTermAddForm.course_code.trim();
+    if (!courseCode) {
+      toast({
+        title: "Course code required",
+        description: "Add a course code before saving this course to your journey.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!group.academic_year || !group.term) {
+      toast({
+        title: "Could not add course",
+        description: "This term is missing profile timeline details.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setAddingEmptyTermGroupId(group.id);
+    try {
+      await upsertStudentCourse(getDemoUserId(), {
+        university: studentProfile?.university ?? "University of Alberta",
+        program: studentProfile?.program ?? studentProfile?.discipline ?? null,
+        course_code: courseCode,
+        course_name: emptyTermAddForm.course_name.trim() || null,
+        academic_year: group.academic_year,
+        term: group.term,
+        course_status: "Planned",
+        course_source: "Added by student",
+        selected_from_catalogue: false,
+      });
+      await refreshStudentCourses();
+      cancelAddingEmptyTermCourse();
+      toast({ title: "Added to your journey", description: `${courseCode} was added to ${group.name}.` });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not add this course.";
+      // eslint-disable-next-line no-console
+      console.error("[CareerPlanner] empty term course add failed:", error);
+      toast({ title: "Could not add course", description: message, variant: "destructive" });
+    } finally {
+      setAddingEmptyTermGroupId(null);
     }
   };
 
@@ -1796,6 +1873,16 @@ const CareerPlanner = () => {
                   </p>
                 )}
               </div>
+              {hasProfileJourneySkeleton && hiddenEmptyTermCount > 0 && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setShowEmptyTerms((current) => !current)}>
+                    {showEmptyTerms ? "Hide empty terms" : `Show empty terms (${hiddenEmptyTermCount})`}
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    Empty terms are hidden by default, but you can reveal them to add a course to any term in your profile window.
+                  </p>
+                </div>
+              )}
               <div className="space-y-5">
                 {displayedStudentJourneyGroups.map((group, idx) => {
                   const isExpanded = Boolean(expandedSemesters[group.id]);
@@ -2144,8 +2231,56 @@ const CareerPlanner = () => {
                         ) : (
                           <div className="rounded-md border border-dashed border-border bg-muted/20 p-4 text-sm text-muted-foreground">
                             <p>No courses added yet for this term.</p>
-                            {!activeTemplateHasCourseRows && (
-                              <p className="mt-1">Template course sequence pending verification.</p>
+                            {emptyTermAddGroupId === group.id ? (
+                              <div className="mt-3 rounded-md border border-border bg-background p-3">
+                                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                  <div>
+                                    <label htmlFor={`empty-code-${group.id}`} className="text-xs font-medium text-foreground">
+                                      Course code *
+                                    </label>
+                                    <Input
+                                      id={`empty-code-${group.id}`}
+                                      value={emptyTermAddForm.course_code}
+                                      onChange={(event) =>
+                                        setEmptyTermAddForm((current) => ({ ...current, course_code: event.target.value }))
+                                      }
+                                      placeholder="e.g. ECE 202"
+                                      className="mt-1"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label htmlFor={`empty-name-${group.id}`} className="text-xs font-medium text-foreground">
+                                      Course name
+                                    </label>
+                                    <Input
+                                      id={`empty-name-${group.id}`}
+                                      value={emptyTermAddForm.course_name}
+                                      onChange={(event) =>
+                                        setEmptyTermAddForm((current) => ({ ...current, course_name: event.target.value }))
+                                      }
+                                      placeholder="Optional"
+                                      className="mt-1"
+                                    />
+                                  </div>
+                                </div>
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={() => addCourseToEmptyTerm(group)}
+                                    disabled={addingEmptyTermGroupId === group.id}
+                                  >
+                                    {addingEmptyTermGroupId === group.id ? "Adding..." : "Add course"}
+                                  </Button>
+                                  <Button type="button" variant="outline" size="sm" onClick={cancelAddingEmptyTermCourse}>
+                                    Cancel
+                                  </Button>
+                                </div>
+                              </div>
+                            ) : (
+                              <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => startAddingEmptyTermCourse(group)}>
+                                Add course to this term
+                              </Button>
                             )}
                           </div>
                         )}

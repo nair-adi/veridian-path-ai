@@ -62,7 +62,10 @@ const requiredComputerEngineeringSourceIds = [
   "ualberta-engineering-computer-engineering-coop-nanoscale-system-design-option-catoid-69-poid-110569",
   "ualberta-engineering-computer-engineering-software-coop-catoid-69-poid-110574",
 ];
-const pilotProgramTemplateCourseId = "ualberta-computer-engineering-software-coop";
+const pilotProgramTemplateCourseIds = new Set([
+  "ualberta-computer-engineering-software-coop",
+  "ualberta-engineering-qualifying-year",
+]);
 const pilotProgramTemplateCourseRequirementTypes = new Set(["Required", "Co-op Work Term"]);
 
 const results = {
@@ -541,11 +544,11 @@ const checkEngineeringSourceRegistry = async () => {
     return;
   }
 
-  const nonPilotRows = programTemplateCourses.filter((row) => row.template_id !== pilotProgramTemplateCourseId);
+  const nonPilotRows = programTemplateCourses.filter((row) => !pilotProgramTemplateCourseIds.has(row.template_id));
   if (nonPilotRows.length > 0) {
     fail(`${nonPilotRows.length} ProgramTemplateCourse row(s) use non-pilot template IDs.`);
   } else {
-    pass(`Program template course rows are scoped to pilot template ${pilotProgramTemplateCourseId}.`);
+    pass("Program template course rows are scoped to allowed pilot template IDs.");
   }
 
   const missingCourseFields = programTemplateCourses.flatMap((row) => {
