@@ -1110,6 +1110,8 @@ const CareerPlanner = () => {
   const [editError, setEditError] = useState<string | null>(null);
   const [savingJourneyId, setSavingJourneyId] = useState<string | null>(null);
   const [addingTemplateCourseKey, setAddingTemplateCourseKey] = useState<string | null>(null);
+  const [pendingBulkAddSuggestions, setPendingBulkAddSuggestions] = useState(false);
+  const [isBulkAddingSuggestions, setIsBulkAddingSuggestions] = useState(false);
   const [emptyTermAddGroupId, setEmptyTermAddGroupId] = useState<string | null>(null);
   const [emptyTermAddForm, setEmptyTermAddForm] = useState<EmptyTermAddForm>({ course_code: "", course_name: "" });
   const [addingEmptyTermGroupId, setAddingEmptyTermGroupId] = useState<string | null>(null);
@@ -1165,17 +1167,6 @@ const CareerPlanner = () => {
         )
       : [];
   const hasProfileJourneySkeleton = profileJourneySkeletonGroups.length > 0;
-  const hiddenEmptyTermCount = profileJourneySkeletonGroups.filter(
-    (group) => group.kind !== "unscheduled" && group.courses.length === 0 && (group.suggestedCourses ?? []).length === 0,
-  ).length;
-  const visibleProfileJourneySkeletonGroups = showEmptyTerms
-    ? profileJourneySkeletonGroups
-    : profileJourneySkeletonGroups.filter(
-        (group) => group.kind === "unscheduled" || group.courses.length > 0 || (group.suggestedCourses ?? []).length > 0,
-      );
-  const displayedStudentJourneyGroups = hasProfileJourneySkeleton
-    ? visibleProfileJourneySkeletonGroups
-    : studentJourneyGroups;
   const activeTemplateSuggestions: TemplateSuggestionWithTerm[] = profileJourneySkeletonGroups.flatMap((group) =>
     (group.suggestedCourses ?? []).map((course) => ({
       course,
@@ -1184,6 +1175,29 @@ const CareerPlanner = () => {
       termLabel: group.name,
     })),
   );
+  const isTemplateSuggestionAccepted = (course: ProgramTemplateCourse) =>
+    loadedStudentCourses.some((studentCourse) => coursesMatchByCodeOrName(studentCourse, course));
+  const acceptedTemplateSuggestionCount = activeTemplateSuggestions.filter((suggestion) =>
+    isTemplateSuggestionAccepted(suggestion.course),
+  ).length;
+  const bulkTemplateSuggestionCandidates = activeTemplateSuggestions.filter(
+    (suggestion) => suggestion.academic_year && suggestion.term && !isTemplateSuggestionAccepted(suggestion.course),
+  );
+  const profileJourneyGroupsWithSuppressedSuggestions = profileJourneySkeletonGroups.map((group) => ({
+    ...group,
+    suggestedCourses: (group.suggestedCourses ?? []).filter((course) => !isTemplateSuggestionAccepted(course)),
+  }));
+  const hiddenEmptyTermCount = profileJourneyGroupsWithSuppressedSuggestions.filter(
+    (group) => group.kind !== "unscheduled" && group.courses.length === 0 && (group.suggestedCourses ?? []).length === 0,
+  ).length;
+  const visibleProfileJourneySkeletonGroups = showEmptyTerms
+    ? profileJourneyGroupsWithSuppressedSuggestions
+    : profileJourneyGroupsWithSuppressedSuggestions.filter(
+        (group) => group.kind === "unscheduled" || group.courses.length > 0 || (group.suggestedCourses ?? []).length > 0,
+      );
+  const displayedStudentJourneyGroups = hasProfileJourneySkeleton
+    ? visibleProfileJourneySkeletonGroups
+    : studentJourneyGroups;
   const findTemplateSuggestionForStudentCourse = (course: StudentCourseRow) =>
     activeTemplateSuggestions.find((suggestion) => coursesMatchByCodeOrName(course, suggestion.course));
   const activeTemplateHasCourseRows = Boolean(studentProfile && activeTemplateCourses.length > 0);
@@ -1434,6 +1448,62 @@ const CareerPlanner = () => {
       toast({ title: "Could not add template suggestion", description: message, variant: "destructive" });
     } finally {
       setAddingTemplateCourseKey(null);
+    }
+  };
+
+  const addAllTemplateSuggestionsToJourney = async () => {
+    setIsBulkAddingSuggestions(true);
+    let addedCount = 0;
+    let skippedCount = 0;
+    const representedCourses: Array<{ course_code?: string | null; course_name?: string | null }> = [...loadedStudentCourses];
+    const errors: string[] = [];
+
+    try {
+      for (const suggestion of activeTemplateSuggestions) {
+        if (!suggestion.academic_year || !suggestion.term) {
+          skippedCount += 1;
+          continue;
+        }
+
+        if (representedCourses.some((course) => coursesMatchByCodeOrName(course, suggestion.course))) {
+          skippedCount += 1;
+          continue;
+        }
+
+        try {
+          const row = await upsertStudentCourse(getDemoUserId(), {
+            university: studentProfile?.university ?? "University of Alberta",
+            program: studentProfile?.program ?? studentProfile?.discipline ?? null,
+            course_code: suggestion.course.course_code,
+            course_name: suggestion.course.course_name,
+            academic_year: suggestion.academic_year,
+            term: suggestion.term,
+            course_status: "Planned",
+            course_source: "Added by student",
+            selected_from_catalogue: false,
+          });
+          representedCourses.push(row);
+          addedCount += 1;
+        } catch (error) {
+          errors.push(error instanceof Error ? error.message : String(error));
+        }
+      }
+
+      await refreshStudentCourses();
+      setPendingBulkAddSuggestions(false);
+
+      const resultMessage = `Added ${addedCount} suggestion${addedCount === 1 ? "" : "s"}; skipped ${skippedCount} already in your journey.`;
+      if (errors.length > 0) {
+        toast({
+          title: "Some suggestions could not be added",
+          description: `${resultMessage} ${errors[0]}`,
+          variant: "destructive",
+        });
+      } else {
+        toast({ title: "Template suggestions added", description: resultMessage });
+      }
+    } finally {
+      setIsBulkAddingSuggestions(false);
     }
   };
 
@@ -1873,14 +1943,32 @@ const CareerPlanner = () => {
                   </p>
                 )}
               </div>
-              {hasProfileJourneySkeleton && hiddenEmptyTermCount > 0 && (
+              {hasProfileJourneySkeleton && (hiddenEmptyTermCount > 0 || activeTemplateSuggestions.length > 0) && (
                 <div className="flex flex-wrap items-center gap-3">
-                  <Button type="button" variant="outline" size="sm" onClick={() => setShowEmptyTerms((current) => !current)}>
-                    {showEmptyTerms ? "Hide empty terms" : `Show empty terms (${hiddenEmptyTermCount})`}
-                  </Button>
-                  <p className="text-xs text-muted-foreground">
-                    Empty terms are hidden by default, but you can reveal them to add a course to any term in your profile window.
-                  </p>
+                  {hiddenEmptyTermCount > 0 && (
+                    <Button type="button" variant="outline" size="sm" onClick={() => setShowEmptyTerms((current) => !current)}>
+                      {showEmptyTerms ? "Hide empty terms" : `Show empty terms (${hiddenEmptyTermCount})`}
+                    </Button>
+                  )}
+                  {activeTemplateSuggestions.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setPendingBulkAddSuggestions(true)}
+                      disabled={bulkTemplateSuggestionCandidates.length === 0 || isBulkAddingSuggestions}
+                    >
+                      {isBulkAddingSuggestions ? "Adding suggestions..." : "Add all suggestions to my journey"}
+                    </Button>
+                  )}
+                  {acceptedTemplateSuggestionCount > 0 && (
+                    <Badge variant="outline">{acceptedTemplateSuggestionCount} template suggestions already in your journey</Badge>
+                  )}
+                  {hiddenEmptyTermCount > 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      Empty terms are hidden by default, but you can reveal them to add a course to any term in your profile window.
+                    </p>
+                  )}
                 </div>
               )}
               <div className="space-y-5">
@@ -1987,7 +2075,7 @@ const CareerPlanner = () => {
                                 {templateSuggestionMatch && (
                                   <div className="mb-3 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
                                     {hasSameTermTemplateSuggestion
-                                      ? "This course also appears as a template suggestion for this term. Keep both if intentional, or edit/remove your student-added course."
+                                      ? "This course matches your active template for this term."
                                       : `This course also appears in your active template in ${templateSuggestionMatch.termLabel}. Review your student-added term if needed.`}
                                   </div>
                                 )}
@@ -2193,7 +2281,7 @@ const CareerPlanner = () => {
                                     )}
                                   </div>
                                 </div>
-                                {templateEvidence.length > 0 ? (
+                                {templateEvidence.length > 0 && (
                                   <div className="flex flex-wrap gap-1.5">
                                     {visibleTemplateSkills.map((skill) => (
                                       <Badge key={skill} variant="outline" className="text-xs">
@@ -2219,10 +2307,6 @@ const CareerPlanner = () => {
                                       </button>
                                     )}
                                   </div>
-                                ) : (
-                                  <Badge variant="outline" className="text-xs">
-                                    No saved map evidence linked yet
-                                  </Badge>
                                 )}
                               </div>
                             );
@@ -2724,6 +2808,22 @@ const CareerPlanner = () => {
           </div>
         </section>
       </main>
+      <AlertDialog open={pendingBulkAddSuggestions} onOpenChange={(open) => !open && setPendingBulkAddSuggestions(false)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Add template suggestions to your journey?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This creates editable student-owned planning rows for template suggestions that are not already in your journey. It does not prove enrollment, and it does not mark courses completed or current.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isBulkAddingSuggestions}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={addAllTemplateSuggestionsToJourney} disabled={isBulkAddingSuggestions}>
+              {isBulkAddingSuggestions ? "Adding..." : "Add suggestions"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={Boolean(pendingDeleteCourse)} onOpenChange={(open) => !open && setPendingDeleteCourse(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
