@@ -44,6 +44,7 @@ const USAGE = `Usage:
   node scripts/ingest-program-template-source.mjs --source-id <source_id> --from-file path/to/official-calendar-text.txt
   node scripts/ingest-program-template-source.mjs --review-draft path/to/draft.json
   node scripts/ingest-program-template-source.mjs --review-drafts path/to/drafts-directory
+  node scripts/ingest-program-template-source.mjs --promotion-candidates path/to/drafts-directory
   node scripts/ingest-program-template-source.mjs --all-current-engineering [--dry-run] [--limit <n>]
 
 Supported pilot source:
@@ -893,6 +894,214 @@ const reviewDraftDirectory = async (draftDirectory) => {
   printActionSummary(summaries);
 };
 
+const PROMOTION_SAFE_REQUIREMENT_TYPES = new Set(["Required", "Co-op Work Term"]);
+const PROMOTION_REVIEW_REQUIREMENT_TYPES = new Set([
+  "Technical Elective",
+  "Complementary Studies",
+  "Elective Slot",
+  "Program Option",
+]);
+
+const looksAmbiguousSourceExcerpt = (sourceExcerpt) => {
+  if (typeof sourceExcerpt !== "string" || sourceExcerpt.trim() === "") return true;
+  return /\b(select|choose|approved|elective|option|one of|see|list|restriction|permission|consult|below)\b/i.test(
+    sourceExcerpt,
+  );
+};
+
+const classifyPromotionRow = ({ row, draftHasSuspiciousSigns }) => {
+  const blockedReasons = [];
+  const reviewReasons = [];
+
+  if (draftHasSuspiciousSigns) {
+    blockedReasons.push("draft has suspicious signs");
+  }
+
+  const missing = missingRowFields(row);
+  if (missing.length > 0) {
+    blockedReasons.push(`missing required field(s): ${missing.join(", ")}`);
+  }
+
+  if (typeof row.template_id !== "string" || row.template_id.startsWith("draft:")) {
+    blockedReasons.push("draft-only template_id");
+  }
+
+  if (!VALID_REVIEW_STATUSES.has(row.review_status)) {
+    blockedReasons.push(`unknown review_status: ${row.review_status ?? "missing"}`);
+  }
+
+  if (!VALID_REQUIREMENT_TYPES.has(row.requirement_type)) {
+    blockedReasons.push(`unknown requirement_type: ${row.requirement_type ?? "missing"}`);
+  }
+
+  if (blockedReasons.length > 0) {
+    return { bucket: "blocked", reasons: blockedReasons };
+  }
+
+  if (row.review_status === "needs-review") {
+    reviewReasons.push("row is marked needs-review");
+  }
+
+  if (PROMOTION_REVIEW_REQUIREMENT_TYPES.has(row.requirement_type)) {
+    reviewReasons.push(`human-review requirement type: ${row.requirement_type}`);
+  }
+
+  if (!row.course_name) {
+    reviewReasons.push("missing course_name");
+  }
+
+  if (looksAmbiguousSourceExcerpt(row.source_excerpt)) {
+    reviewReasons.push("ambiguous source_excerpt");
+  }
+
+  if (!PROMOTION_SAFE_REQUIREMENT_TYPES.has(row.requirement_type)) {
+    reviewReasons.push(`not a safe promotion requirement type: ${row.requirement_type}`);
+  }
+
+  if (reviewReasons.length > 0) {
+    return { bucket: "needs-review", reasons: reviewReasons };
+  }
+
+  return { bucket: "safe", reasons: [] };
+};
+
+const summarizePromotionDraft = ({ filePath, draft }) => {
+  const rows = Array.isArray(draft.rows) ? draft.rows : [];
+  const suspiciousSigns = findSuspiciousDraftSigns(draft);
+  const draftBlockedReasons = [];
+
+  if (rows.length === 0) {
+    draftBlockedReasons.push("zero-row draft");
+  }
+
+  if (typeof draft.template_id !== "string" || draft.template_id.startsWith("draft:")) {
+    draftBlockedReasons.push("template_id starts with draft:");
+  }
+
+  if (suspiciousSigns.length > 0) {
+    draftBlockedReasons.push(...suspiciousSigns);
+  }
+
+  const classifiedRows = rows.map((row) => ({
+    row,
+    ...classifyPromotionRow({
+      row,
+      draftHasSuspiciousSigns: suspiciousSigns.length > 0,
+    }),
+  }));
+
+  const safeRows = classifiedRows.filter((item) => item.bucket === "safe").map((item) => item.row);
+  const needsReviewRows = classifiedRows.filter((item) => item.bucket === "needs-review").map((item) => item.row);
+  const blockedRows = classifiedRows.filter((item) => item.bucket === "blocked");
+  const blockedReasons = new Set(draftBlockedReasons);
+  blockedRows.forEach((item) => item.reasons.forEach((reason) => blockedReasons.add(reason)));
+
+  return {
+    filePath,
+    source_id: draft.source_id ?? "missing",
+    template_id: draft.template_id ?? "missing",
+    rowCount: rows.length,
+    safeRows,
+    needsReviewRows,
+    blockedRows: blockedRows.map((item) => item.row),
+    blockedReasons: Array.from(blockedReasons),
+  };
+};
+
+const printPromotionSafeRowsForLocalTemplates = (summaries) => {
+  const localSummaries = summaries.filter((summary) => !String(summary.template_id).startsWith("draft:") && summary.safeRows.length > 0);
+
+  console.log("\nLocal Computer Engineering safe candidate rows");
+  if (localSummaries.length === 0) {
+    console.log("- none");
+    return;
+  }
+
+  localSummaries.forEach((summary) => {
+    console.log(`\n${summary.template_id} (${summary.safeRows.length})`);
+    groupRowsByYearTerm(summary.safeRows).forEach((group) => {
+      console.log(`Year ${group.recommended_year ?? "missing"} ${group.recommended_term ?? "missing"}`);
+      group.rows.forEach((row) => {
+        const courseName = row.course_name ? ` — ${row.course_name}` : "";
+        console.log(`- ${row.course_code}${courseName} (${row.requirement_type})`);
+      });
+    });
+  });
+};
+
+const printPromotionActionBuckets = (summaries) => {
+  const safeLocal = summaries.filter((summary) => !String(summary.template_id).startsWith("draft:") && summary.safeRows.length > 0);
+  const draftTemplateBlocked = summaries.filter((summary) => String(summary.template_id).startsWith("draft:"));
+  const needsHumanReview = summaries.filter((summary) => summary.needsReviewRows.length > 0 || summary.blockedReasons.length > 0);
+
+  console.log("\nAction buckets");
+  console.log(`Drafts with safe candidates and local template IDs (${safeLocal.length})`);
+  if (safeLocal.length === 0) console.log("- none");
+  else safeLocal.forEach((summary) => console.log(`- ${summary.source_id}: ${summary.safeRows.length} safe candidate row(s)`));
+
+  console.log(`\nDrafts blocked because template_id starts with draft: (${draftTemplateBlocked.length})`);
+  if (draftTemplateBlocked.length === 0) console.log("- none");
+  else draftTemplateBlocked.forEach((summary) => console.log(`- ${summary.source_id}`));
+
+  console.log(`\nDrafts needing human review (${needsHumanReview.length})`);
+  if (needsHumanReview.length === 0) console.log("- none");
+  else needsHumanReview.forEach((summary) => console.log(`- ${summary.source_id}`));
+};
+
+const reportPromotionCandidates = async (draftDirectory) => {
+  const resolvedDirectory = path.resolve(draftDirectory);
+  const entries = await readdir(resolvedDirectory, { withFileTypes: true });
+  const draftPaths = entries
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
+    .map((entry) => path.join(resolvedDirectory, entry.name))
+    .sort();
+
+  const summaries = [];
+  for (const draftPath of draftPaths) {
+    const draft = await readDraftJson(draftPath);
+    summaries.push(summarizePromotionDraft({ filePath: draftPath, draft }));
+  }
+
+  const totalRows = summaries.reduce((sum, summary) => sum + summary.rowCount, 0);
+  const totalSafeRows = summaries.reduce((sum, summary) => sum + summary.safeRows.length, 0);
+  const totalNeedsReviewRows = summaries.reduce((sum, summary) => sum + summary.needsReviewRows.length, 0);
+  const totalBlockedRows = summaries.reduce((sum, summary) => sum + summary.blockedRows.length, 0);
+
+  console.log("Program Template Promotion Candidates");
+  console.log("");
+  console.log(`Draft files reviewed: ${summaries.length}`);
+  console.log(`Total rows: ${totalRows}`);
+  console.log(`Safe candidate rows: ${totalSafeRows}`);
+  console.log(`Needs-review rows: ${totalNeedsReviewRows}`);
+  console.log(`Blocked rows: ${totalBlockedRows}`);
+
+  console.log("\nPer-draft summary");
+  if (summaries.length === 0) {
+    console.log("- none");
+  } else {
+    summaries.forEach((summary) => {
+      console.log(`\n${summary.source_id}`);
+      console.log(`Template ID: ${summary.template_id}`);
+      console.log(`Rows: ${summary.rowCount}`);
+      console.log(`Safe candidates: ${summary.safeRows.length}`);
+      console.log(`Needs-review: ${summary.needsReviewRows.length}`);
+      console.log(`Blocked: ${summary.blockedRows.length}`);
+      console.log("Blocked reasons:");
+      if (summary.blockedReasons.length === 0) {
+        console.log("- none");
+      } else {
+        summary.blockedReasons.slice(0, 6).forEach((reason) => console.log(`- ${reason}`));
+        if (summary.blockedReasons.length > 6) {
+          console.log(`- ... ${summary.blockedReasons.length - 6} more`);
+        }
+      }
+    });
+  }
+
+  printPromotionActionBuckets(summaries);
+  printPromotionSafeRowsForLocalTemplates(summaries);
+};
+
 const parseLimit = (value) => {
   if (value === undefined) return null;
   if (typeof value !== "string") {
@@ -1024,6 +1233,7 @@ const main = async () => {
   const args = parseArgs(process.argv.slice(2));
   const reviewDraftPath = args["review-draft"];
   const reviewDraftsPath = args["review-drafts"];
+  const promotionCandidatesPath = args["promotion-candidates"];
   const allCurrentEngineering = args["all-current-engineering"];
   const dryRun = Boolean(args["dry-run"]);
   const limit = parseLimit(args.limit);
@@ -1045,6 +1255,15 @@ const main = async () => {
     }
 
     await reviewDraftDirectory(reviewDraftsPath);
+    return;
+  }
+
+  if (promotionCandidatesPath) {
+    if (typeof promotionCandidatesPath !== "string") {
+      throw new Error("--promotion-candidates requires a directory path value.");
+    }
+
+    await reportPromotionCandidates(promotionCandidatesPath);
     return;
   }
 
