@@ -1,8 +1,10 @@
-import { externalSupabase } from "@/integrations/supabase/externalClient";
+import { supabaseClient } from "@/integrations/supabase/client";
+import { createId, readLocalRows, writeLocalRows } from "@/lib/localStore";
 import { STUDENT_COURSE_TERM_ORDER } from "@/lib/constants/studentJourney";
 import type { StudentCourseInput, StudentCourseJourneyUpdateInput, StudentCourseRow } from "./types";
 
-const supabase = externalSupabase;
+const supabase = supabaseClient;
+type SupabaseClient = NonNullable<typeof supabaseClient>;
 
 const normalizeIdentityPart = (value?: string | number | null) =>
   String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -50,8 +52,30 @@ const sortStudentCourses = (rows: StudentCourseRow[]) =>
     return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
   });
 
-const loadStudentCourseCandidates = async (userId: string, courseCode: string) => {
-  const { data, error } = await supabase
+const updateLocalStudentCourse = (userId: string, id: string, changes: Partial<StudentCourseRow>) => {
+  const rows = readLocalRows<StudentCourseRow>("student_courses");
+  const existing = rows.find((row) => row.id === id && row.user_id === userId);
+  if (!existing) throw new Error("This course is no longer in your journey.");
+
+  const updated: StudentCourseRow = { ...existing, ...changes, updated_at: new Date().toISOString() };
+  writeLocalRows("student_courses", rows.map((row) => (row === existing ? updated : row)));
+  return updated;
+};
+
+const upsertLocalStudentCourse = (userId: string, input: StudentCourseInput) => {
+  const payload = studentCoursePayload(userId, input);
+  const rows = readLocalRows<StudentCourseRow>("student_courses");
+  const existing = findMatchingStudentCourse(rows.filter((row) => row.user_id === userId), input);
+  if (existing) return updateLocalStudentCourse(userId, existing.id, payload);
+
+  const now = new Date().toISOString();
+  const row: StudentCourseRow = { ...payload, id: createId(), created_at: now, updated_at: now };
+  writeLocalRows("student_courses", [...rows, row]);
+  return row;
+};
+
+const loadStudentCourseCandidates = async (client: SupabaseClient, userId: string, courseCode: string) => {
+  const { data, error } = await client
     .from("student_courses")
     .select("*")
     .eq("user_id", userId)
@@ -67,8 +91,10 @@ const findMatchingStudentCourse = (rows: StudentCourseRow[], input: StudentCours
 };
 
 export async function upsertStudentCourse(userId: string, input: StudentCourseInput) {
+  if (!supabase) return upsertLocalStudentCourse(userId, input);
+
   const payload = studentCoursePayload(userId, input);
-  const candidates = await loadStudentCourseCandidates(userId, input.course_code);
+  const candidates = await loadStudentCourseCandidates(supabase, userId, input.course_code);
   const existing = findMatchingStudentCourse(candidates, input);
 
   if (existing) {
@@ -98,7 +124,7 @@ export async function upsertStudentCourse(userId: string, input: StudentCourseIn
 
   if (error.code !== "23505") throw error;
 
-  const retryCandidates = await loadStudentCourseCandidates(userId, input.course_code);
+  const retryCandidates = await loadStudentCourseCandidates(supabase, userId, input.course_code);
   const retryExisting = findMatchingStudentCourse(retryCandidates, input);
   if (!retryExisting) throw error;
 
@@ -116,6 +142,12 @@ export async function upsertStudentCourse(userId: string, input: StudentCourseIn
 }
 
 export async function loadStudentCourses(userId: string) {
+  if (!supabase) {
+    return sortStudentCourses(
+      readLocalRows<StudentCourseRow>("student_courses").filter((row) => row.user_id === userId),
+    );
+  }
+
   const { data, error } = await supabase
     .from("student_courses")
     .select("*")
@@ -146,6 +178,8 @@ export async function linkLatestCourseMap(
     updatePayload.course_input_id = params.courseInputId ?? null;
   }
 
+  if (!supabase) return updateLocalStudentCourse(userId, studentCourseId, updatePayload);
+
   const { data, error } = await supabase
     .from("student_courses")
     .update(updatePayload)
@@ -164,14 +198,18 @@ export async function updateStudentCourseJourney(
   studentCourseId: string,
   input: StudentCourseJourneyUpdateInput,
 ) {
+  const updatePayload = {
+    academic_year: input.academic_year?.trim() || null,
+    term: input.term ?? null,
+    course_status: input.course_status,
+    course_source: input.course_source ?? null,
+  };
+
+  if (!supabase) return updateLocalStudentCourse(userId, studentCourseId, updatePayload);
+
   const { data, error } = await supabase
     .from("student_courses")
-    .update({
-      academic_year: input.academic_year?.trim() || null,
-      term: input.term ?? null,
-      course_status: input.course_status,
-      course_source: input.course_source ?? null,
-    })
+    .update(updatePayload)
     .eq("id", studentCourseId)
     .eq("user_id", userId)
     .select()
@@ -183,6 +221,15 @@ export async function updateStudentCourseJourney(
 }
 
 export async function deleteStudentCourse(userId: string, studentCourseId: string) {
+  if (!supabase) {
+    const rows = readLocalRows<StudentCourseRow>("student_courses");
+    writeLocalRows(
+      "student_courses",
+      rows.filter((row) => !(row.id === studentCourseId && row.user_id === userId)),
+    );
+    return;
+  }
+
   const { data, error } = await supabase
     .from("student_courses")
     .delete()

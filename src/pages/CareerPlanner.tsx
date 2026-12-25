@@ -35,7 +35,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { getDemoUserId } from "@/lib/courseMapper/demoSession";
+import { getActiveUserId } from "@/lib/courseMapper/session";
 import { loadRecentMaps } from "@/lib/courseMapper/storage";
 import type { CourseInput, MappedRole } from "@/lib/courseMapper/types";
 import {
@@ -764,7 +764,7 @@ const pathwayDefinitions = [
 const buildSavedPathwaySignals = (courses: SavedCourseEvidence[]): PathwaySignal[] => {
   const allMissing = uniqueItems(courses.flatMap((course) => course.missingSkills));
   const signals = pathwayDefinitions
-    .map((definition) => {
+    .map((definition): PathwaySignal | null => {
       const matchedCourses = courses.filter((course) => {
         const normalizedRoles = course.roles.map((role) => normalizeIdentityPart(role.role));
         const normalizedRolePhrases = definition.rolePhrases.map(normalizeIdentityPart);
@@ -797,7 +797,7 @@ const buildSavedPathwaySignals = (courses: SavedCourseEvidence[]): PathwaySignal
         evidence,
         missingSkills,
         note: `Saved course evidence supports exploration toward ${definition.cluster}. This is based on saved course maps, not a guaranteed career match.`,
-      } satisfies PathwaySignal;
+      };
     })
     .filter((signal): signal is PathwaySignal => Boolean(signal));
 
@@ -1354,7 +1354,18 @@ const CareerPlanner = () => {
     let active = true;
 
     const loadSavedMaps = async () => {
-      const userId = getDemoUserId();
+      let userId: string;
+      try {
+        userId = await getActiveUserId();
+      } catch (error) {
+        console.error("[CareerPlanner] Could not start a session:", error);
+        if (active) {
+          setIsEditingProfile(true);
+          setProfileError("Could not start a session, so nothing can be saved right now.");
+        }
+        return;
+      }
+
       try {
         const rows = await loadRecentMaps(userId, 50);
         if (active) {
@@ -1362,7 +1373,6 @@ const CareerPlanner = () => {
         }
       } catch (error) {
         // Keep the mock planner fallback if saved maps cannot be loaded in demo mode.
-        // eslint-disable-next-line no-console
         console.error("[CareerPlanner] Could not load saved Course Mapper results:", error);
         if (active) {
           setSavedCourseMaps([]);
@@ -1376,7 +1386,6 @@ const CareerPlanner = () => {
         }
       } catch (error) {
         // Keep existing saved-map/mock fallback if student journey rows cannot load.
-        // eslint-disable-next-line no-console
         console.error("[CareerPlanner] Could not load student_courses:", error);
         if (active) {
           setStudentCourses([]);
@@ -1393,7 +1402,6 @@ const CareerPlanner = () => {
         }
       } catch (error) {
         // Keep the rest of Career Planner usable if profile setup cannot load.
-        // eslint-disable-next-line no-console
         console.error("[CareerPlanner] Could not load student profile:", error);
         if (active) {
           setStudentProfile(null);
@@ -1412,7 +1420,7 @@ const CareerPlanner = () => {
   }, []);
 
   const refreshStudentCourses = async () => {
-    const rows = await loadStudentCourses(getDemoUserId());
+    const rows = await loadStudentCourses(await getActiveUserId());
     setStudentCourses(rows);
   };
 
@@ -1476,13 +1484,12 @@ const CareerPlanner = () => {
     setSavingJourneyId(course.row.id);
     setEditError(null);
     try {
-      await updateStudentCourseJourney(getDemoUserId(), course.row.id, payload);
+      await updateStudentCourseJourney(await getActiveUserId(), course.row.id, payload);
       await refreshStudentCourses();
       cancelEditingCourse();
       toast({ title: "Journey course updated" });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not update this journey course.";
-      // eslint-disable-next-line no-console
       console.error("[CareerPlanner] student_courses update failed:", error);
       toast({ title: "Could not update journey course", description: message, variant: "destructive" });
     } finally {
@@ -1495,7 +1502,7 @@ const CareerPlanner = () => {
 
     setDeletingJourneyId(pendingDeleteCourse.row.id);
     try {
-      await deleteStudentCourse(getDemoUserId(), pendingDeleteCourse.row.id);
+      await deleteStudentCourse(await getActiveUserId(), pendingDeleteCourse.row.id);
       await refreshStudentCourses();
       if (editingCourseId === pendingDeleteCourse.row.id) {
         cancelEditingCourse();
@@ -1504,7 +1511,6 @@ const CareerPlanner = () => {
       toast({ title: "Removed from journey" });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not remove this course from your journey.";
-      // eslint-disable-next-line no-console
       console.error("[CareerPlanner] student_courses delete failed:", error);
       toast({ title: "Could not remove journey course", description: message, variant: "destructive" });
     } finally {
@@ -1534,7 +1540,7 @@ const CareerPlanner = () => {
     const addKey = `${group.id}-${course.course_code}-${course.requirement_type}`;
     setAddingTemplateCourseKey(addKey);
     try {
-      await upsertStudentCourse(getDemoUserId(), {
+      await upsertStudentCourse(await getActiveUserId(), {
         university: studentProfile?.university ?? "University of Alberta",
         program: studentProfile?.program ?? studentProfile?.discipline ?? "Computer Engineering",
         course_code: course.course_code,
@@ -1549,7 +1555,6 @@ const CareerPlanner = () => {
       toast({ title: "Added to your journey", description: `${course.course_code} is now student-owned and editable.` });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not add this template suggestion.";
-      // eslint-disable-next-line no-console
       console.error("[CareerPlanner] template suggestion add failed:", error);
       toast({ title: "Could not add template suggestion", description: message, variant: "destructive" });
     } finally {
@@ -1566,9 +1571,10 @@ const CareerPlanner = () => {
     try {
       for (let index = 0; index < bulkTemplateSuggestionCandidates.length; index += TEMPLATE_SUGGESTION_BATCH_SIZE) {
         const batch = bulkTemplateSuggestionCandidates.slice(index, index + TEMPLATE_SUGGESTION_BATCH_SIZE);
+        const userId = await getActiveUserId();
         const results = await Promise.allSettled(
           batch.map((suggestion) =>
-            upsertStudentCourse(getDemoUserId(), {
+            upsertStudentCourse(userId, {
               university: studentProfile?.university ?? "University of Alberta",
               program: studentProfile?.program ?? studentProfile?.discipline ?? null,
               course_code: suggestion.course.course_code,
@@ -1642,7 +1648,7 @@ const CareerPlanner = () => {
 
     setAddingEmptyTermGroupId(group.id);
     try {
-      await upsertStudentCourse(getDemoUserId(), {
+      await upsertStudentCourse(await getActiveUserId(), {
         university: studentProfile?.university ?? "University of Alberta",
         program: studentProfile?.program ?? studentProfile?.discipline ?? null,
         course_code: courseCode,
@@ -1658,7 +1664,6 @@ const CareerPlanner = () => {
       toast({ title: "Added to your journey", description: `${courseCode} was added to ${group.name}.` });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not add this course.";
-      // eslint-disable-next-line no-console
       console.error("[CareerPlanner] empty term course add failed:", error);
       toast({ title: "Could not add course", description: message, variant: "destructive" });
     } finally {
@@ -1689,15 +1694,14 @@ const CareerPlanner = () => {
     };
 
     try {
-      await upsertStudentProfile(getDemoUserId(), payload);
-      const profile = await loadStudentProfile(getDemoUserId());
+      await upsertStudentProfile(await getActiveUserId(), payload);
+      const profile = await loadStudentProfile(await getActiveUserId());
       setStudentProfile(profile);
       setProfileForm(profile ? profileRowToForm(profile) : defaultProfileForm());
       setIsEditingProfile(!profile);
       toast({ title: "Student profile saved" });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not save your student profile.";
-      // eslint-disable-next-line no-console
       console.error("[CareerPlanner] student profile save failed:", error);
       setProfileError(message);
       toast({ title: "Could not save student profile", description: message, variant: "destructive" });

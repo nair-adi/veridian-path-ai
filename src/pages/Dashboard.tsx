@@ -37,9 +37,13 @@ const Dashboard = () => {
       <main className="container mx-auto px-4 py-8">
         {/* Welcome Section */}
         <div className="mb-8">
-          <h2 className="text-3xl font-bold text-foreground mb-2">Welcome back, Alex!</h2>
+          <h2 className="text-3xl font-bold text-foreground mb-2">Welcome to Veridian Path</h2>
           <p className="text-muted-foreground">Continue your journey toward your dream career</p>
         </div>
+
+        <p className="mb-6 rounded-md border border-border bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
+          The numbers and progress on this page are sample data, to show the design.
+        </p>
 
         {/* Quick Stats */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
@@ -121,7 +125,7 @@ const Dashboard = () => {
               <div>
                 <h3 className="text-xl font-semibold text-foreground mb-2">AI Career Advisor</h3>
                 <p className="text-muted-foreground mb-4">
-                  Get personalized guidance on skills, projects, and career transitions from our AI mentor
+                  Demo of a career chat with scripted replies
                 </p>
               </div>
             </div>
@@ -139,7 +143,7 @@ const Dashboard = () => {
               <div>
                 <h3 className="text-xl font-semibold text-foreground mb-2">Smart Resume Builder</h3>
                 <p className="text-muted-foreground mb-4">
-                  Convert your coursework into ATS-optimized resume points that recruiters love
+                  Demo of turning coursework into resume points from a fixed template
                 </p>
               </div>
             </div>
@@ -173,7 +177,7 @@ const Dashboard = () => {
                 <TrendingUp className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-xl font-semibold text-foreground mb-2">Your Progress</h3>
+                <h3 className="text-xl font-semibold text-foreground mb-2">Your Progress (sample)</h3>
                 <p className="text-muted-foreground mb-4">
                   You're 68% complete on your Software Engineering pathway
                 </p>

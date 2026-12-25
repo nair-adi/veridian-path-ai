@@ -313,11 +313,11 @@ export const CourseInputForm = ({ loading, onSubmit, initialInput, onNewCourse }
         )}
         <div>
           <Label htmlFor="university">University</Label>
-          <Input id="university" value={form.university} onChange={set("university")} placeholder="e.g. MIT" />
+          <Input id="university" maxLength={200} value={form.university} onChange={set("university")} placeholder="e.g. MIT" />
         </div>
         <div>
           <Label htmlFor="program">Program</Label>
-          <Input id="program" value={form.program} onChange={set("program")} placeholder="e.g. B.Sc. Computer Science" />
+          <Input id="program" maxLength={200} value={form.program} onChange={set("program")} placeholder="e.g. B.Sc. Computer Science" />
         </div>
         <div>
           <Label htmlFor="year">Year of study</Label>
@@ -325,24 +325,24 @@ export const CourseInputForm = ({ loading, onSubmit, initialInput, onNewCourse }
         </div>
         <div>
           <Label htmlFor="code">Course code</Label>
-          <Input id="code" value={form.course_code} onChange={set("course_code")} placeholder="e.g. CS101" />
+          <Input id="code" maxLength={50} value={form.course_code} onChange={set("course_code")} placeholder="e.g. CS101" />
         </div>
         <div className="md:col-span-2">
           <Label htmlFor="name">Course name *</Label>
-          <Input id="name" value={form.course_name} onChange={set("course_name")} placeholder="e.g. Introduction to Machine Learning" />
+          <Input id="name" maxLength={200} value={form.course_name} onChange={set("course_name")} placeholder="e.g. Introduction to Machine Learning" />
           {errors.course_name && <p className="text-xs text-destructive mt-1">{errors.course_name}</p>}
         </div>
         <div className="md:col-span-2">
           <Label htmlFor="desc">Course description</Label>
-          <Textarea id="desc" rows={3} value={form.course_description} onChange={set("course_description")} />
+          <Textarea id="desc" maxLength={5000} rows={3} value={form.course_description} onChange={set("course_description")} />
         </div>
         <div className="md:col-span-2">
           <Label htmlFor="syl">Syllabus text</Label>
-          <Textarea id="syl" rows={6} value={form.syllabus} onChange={set("syllabus")} placeholder="Paste topics, weekly outline, learning outcomes..." />
+          <Textarea id="syl" maxLength={20000} rows={6} value={form.syllabus} onChange={set("syllabus")} placeholder="Paste topics, weekly outline, learning outcomes..." />
         </div>
         <div className="md:col-span-2">
           <Label htmlFor="ci">Career interests (comma separated, optional)</Label>
-          <Input id="ci" value={form.career_interests} onChange={set("career_interests")} placeholder="e.g. data, product, security" />
+          <Input id="ci" maxLength={500} value={form.career_interests} onChange={set("career_interests")} placeholder="e.g. data, product, security" />
         </div>
         <div className="md:col-span-2 rounded-md border border-border bg-muted/30 p-4">
           <div className="flex items-center gap-2">

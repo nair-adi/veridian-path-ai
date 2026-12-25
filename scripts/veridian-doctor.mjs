@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { readFile, stat } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
@@ -21,7 +21,9 @@ const studentProfilesMigrationPath = "supabase/migrations/20260601000000_create_
 const studentProfilesYearMigrationPath = "supabase/migrations/20260602000000_add_year_of_study_to_student_profiles.sql";
 const catalogueDir = "src/lib/catalogue";
 const eceCataloguePath = "src/lib/catalogue/ualberta/eceCatalog.ts";
-const externalClientPath = "src/integrations/supabase/externalClient.ts";
+const supabaseClientPath = "src/integrations/supabase/client.ts";
+const lockdownMigrationPath = "supabase/migrations/20261225000000_lock_down_public_access.sql";
+const privateTables = ["course_inputs", "course_maps", "project_feedback", "student_courses", "student_profiles"];
 const careerPlannerPath = "src/pages/CareerPlanner.tsx";
 const engineeringSourceRegistryPath = "src/lib/programTemplates/ualberta/engineeringSourceRegistry.ts";
 const programTemplateCoursesPath = "src/lib/programTemplates/ualberta/computerEngineeringTemplates.ts";
@@ -100,11 +102,6 @@ const exists = async (filePath) => {
   } catch {
     return false;
   }
-};
-
-const extractExportedString = (text, exportName) => {
-  const pattern = new RegExp(`export\\s+const\\s+${exportName}\\s*=\\s*["']([^"']+)["']`);
-  return text.match(pattern)?.[1] ?? null;
 };
 
 const looksPlaceholder = (value) => {
@@ -277,10 +274,6 @@ const checkStudentProfilesMigration = async () => {
       ok:
         migration.includes('CREATE POLICY "Users can manage own student profile"') &&
         migration.includes("auth.uid() = user_id"),
-    },
-    {
-      label: "includes demo-only public policy",
-      ok: migration.includes('CREATE POLICY "DEMO ONLY public access student_profiles"'),
     },
     {
       label: "updates updated_at with trigger",
@@ -585,174 +578,69 @@ const checkEngineeringSourceRegistry = async () => {
   }
 };
 
-const checkSupabaseConfig = async () => {
-  const config = await readText(externalClientPath).catch(() => "");
-  if (!config) {
-    fail(`External Supabase config is missing or unreadable: ${externalClientPath}`);
-    return null;
+const checkAccessRules = async () => {
+  const lockdown = await readText(lockdownMigrationPath).catch(() => "");
+  if (!lockdown) {
+    fail(`Public access lockdown migration is missing: ${lockdownMigrationPath}`);
+    return;
   }
 
-  const url = extractExportedString(config, "EXTERNAL_SUPABASE_URL");
-  const anonKey = extractExportedString(config, "EXTERNAL_SUPABASE_ANON_KEY");
+  const stillOpen = privateTables.filter(
+    (table) => !lockdown.includes(`DROP POLICY IF EXISTS "DEMO ONLY public access ${table}" ON public.${table};`),
+  );
+  if (stillOpen.length > 0) fail(`Demo public access is not removed for: ${stillOpen.join(", ")}.`);
+  else pass("Demo public access is removed from every private table.");
 
-  if (!url) {
-    fail("EXTERNAL_SUPABASE_URL export is missing.");
-  } else if (looksPlaceholder(url)) {
-    warn("EXTERNAL_SUPABASE_URL is present but looks placeholder-like.");
-  } else {
-    pass("EXTERNAL_SUPABASE_URL is configured.");
+  const migrationDir = "supabase/migrations";
+  const laterMigrations = (await readdir(rel(migrationDir)))
+    .filter((name) => name.endsWith(".sql") && name > path.basename(lockdownMigrationPath));
+  for (const name of laterMigrations) {
+    const sql = await readText(`${migrationDir}/${name}`);
+    if (/USING\s*\(\s*true\s*\)|WITH\s+CHECK\s*\(\s*true\s*\)|\bTO\s+[^;]*\banon\b/i.test(sql)) {
+      fail(`${name} may reopen public access. Review its policies and grants.`);
+    }
   }
-
-  if (!anonKey) {
-    fail("EXTERNAL_SUPABASE_ANON_KEY export is missing.");
-  } else if (looksPlaceholder(anonKey)) {
-    warn("EXTERNAL_SUPABASE_ANON_KEY is present but looks placeholder-like.");
-  } else {
-    pass(`EXTERNAL_SUPABASE_ANON_KEY is configured (${anonKey.slice(0, 4)}...redacted).`);
-  }
-
-  return url && anonKey ? { url, anonKey } : null;
 };
 
-const checkLiveSupabase = async (config) => {
+const checkSupabaseConfig = async () => {
+  const client = await readText(supabaseClientPath).catch(() => "");
+  if (!client) fail(`Supabase client is missing or unreadable: ${supabaseClientPath}`);
+  else if (/https:\/\/[a-z0-9]+\.supabase\.co|sb_(publishable|secret)_|eyJ[A-Za-z0-9_-]{10}/.test(client)) {
+    fail(`${supabaseClientPath} contains a hardcoded project URL or key. Use environment variables.`);
+  } else pass("Supabase project URL and key are not hardcoded.");
+
+  if (await exists(".env.local")) process.loadEnvFile(rel(".env.local"));
+  const url = process.env.VITE_SUPABASE_URL?.trim();
+  const publishableKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
+
+  if (!url || !publishableKey) return null;
+  if (looksPlaceholder(url) || looksPlaceholder(publishableKey)) {
+    warn("Supabase settings in .env.local look like placeholders.");
+    return null;
+  }
+  pass("Supabase is configured through the environment.");
+  return { url, publishableKey };
+};
+
+// Asks the live database for rows the way a signed-out stranger would.
+// Read-only. Every private table should refuse.
+const checkStrangerAccess = async (config) => {
   if (!config) {
-    warn("Skipping live Supabase checks because URL/key config is incomplete.");
+    pass("No Supabase project configured. The app stores data in the browser.");
     return;
   }
 
-  const supabase = createClient(config.url, config.anonKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-    },
+  const supabase = createClient(config.url, config.publishableKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data: studentRows, error } = await supabase
-    .from("student_courses")
-    .select("id,user_id,university,program,course_code,course_name,academic_year,term,course_status,course_source,latest_course_map_id")
-    .limit(200);
-
-  if (error) {
-    warn(`Live student_courses read check skipped/failed: ${error.message}`);
-  } else {
-    const rows = studentRows ?? [];
-    pass(`Live student_courses read returned ${rows.length} row(s).`);
-
-    const validTerms = new Set(expected.terms);
-    const validStatuses = new Set(expected.statuses);
-    const validSources = new Set(expected.sources);
-    const identityCounts = new Map();
-    const linkedMapIds = [];
-    let missingCourseCode = 0;
-    let invalidEnums = 0;
-    let noEvidenceLinked = 0;
-
-    for (const row of rows) {
-      if (!String(row.course_code ?? "").trim()) missingCourseCode += 1;
-      if (row.term !== null && !validTerms.has(row.term)) invalidEnums += 1;
-      if (row.course_status !== null && !validStatuses.has(row.course_status)) invalidEnums += 1;
-      if (row.course_source !== null && !validSources.has(row.course_source)) invalidEnums += 1;
-      if (!row.latest_course_map_id) {
-        noEvidenceLinked += 1;
-      } else {
-        linkedMapIds.push(row.latest_course_map_id);
-      }
-
-      const key = [
-        row.user_id,
-        normalize(row.university),
-        normalize(row.program),
-        normalize(row.course_code),
-        normalize(row.academic_year),
-        normalize(row.term),
-      ].join("|");
-      identityCounts.set(key, (identityCounts.get(key) ?? 0) + 1);
-    }
-
-    const duplicateCount = [...identityCounts.values()].filter((count) => count > 1).length;
-
-    if (missingCourseCode > 0) warn(`${missingCourseCode} student_courses row(s) are missing course_code.`);
-    else pass("Live student_courses rows have course_code values.");
-
-    if (invalidEnums > 0) warn(`${invalidEnums} student_courses enum value(s) are outside canonical constants.`);
-    else pass("Live student_courses enum values match canonical constants.");
-
-    if (duplicateCount > 0) warn(`${duplicateCount} duplicate student_courses identity group(s) detected.`);
-    else pass("No duplicate student_courses identity groups detected in sampled rows.");
-
-    if (noEvidenceLinked > 0) {
-      warn(`${noEvidenceLinked} student_courses row(s) have no latest_course_map_id; this is allowed but means no evidence is linked.`);
-    } else if (rows.length > 0) {
-      pass("Sampled student_courses rows have latest_course_map_id values.");
-    }
-
-    const uniqueMapIds = [...new Set(linkedMapIds)];
-    if (uniqueMapIds.length > 0) {
-      const { data: maps, error: mapError } = await supabase
-        .from("course_maps")
-        .select("id")
-        .in("id", uniqueMapIds);
-
-      if (mapError) {
-        warn(`Could not verify linked course_maps: ${mapError.message}`);
-      } else {
-        const foundMapIds = new Set((maps ?? []).map((map) => map.id));
-        const orphanedCount = uniqueMapIds.filter((id) => !foundMapIds.has(id)).length;
-        if (orphanedCount > 0) warn(`${orphanedCount} linked latest_course_map_id value(s) were not found in course_maps.`);
-        else pass("Linked latest_course_map_id values resolve to course_maps in sampled rows.");
-      }
-    }
+  for (const table of privateTables) {
+    const { data, error } = await supabase.from(table).select("id").limit(1);
+    if (error?.code === "42501") pass(`${table} refuses signed-out visitors.`);
+    else if (error) warn(`Could not check ${table}: ${error.message}`);
+    else if (data.length > 0) fail(`${table} is readable by anyone. Apply ${lockdownMigrationPath}.`);
+    else fail(`${table} does not refuse signed-out visitors. Apply ${lockdownMigrationPath}.`);
   }
-
-  const { data: profileRows, error: profileError } = await supabase
-    .from("student_profiles")
-    .select("id,user_id,university,faculty,engineering_stage,year_of_study,program,variant,active_template_id,start_academic_year,start_term,current_academic_year,current_term,onboarding_completed_at")
-    .limit(200);
-
-  if (profileError) {
-    warn(`Live student_profiles read check skipped/failed: ${profileError.message}`);
-    return;
-  }
-
-  const profiles = profileRows ?? [];
-  pass(`Live student_profiles read returned ${profiles.length} row(s).`);
-
-  const validStages = new Set(["First Year", "Discipline"]);
-  const validProfileYears = new Set(expectedProfileYears);
-  const validProfileTerms = new Set(expected.terms);
-  const profileUserIds = new Map();
-  let missingRequiredProfileFields = 0;
-  let invalidProfileEnums = 0;
-  let invalidProfileYears = 0;
-
-  for (const profile of profiles) {
-    if (!String(profile.user_id ?? "").trim()) missingRequiredProfileFields += 1;
-    if (!String(profile.university ?? "").trim()) missingRequiredProfileFields += 1;
-    if (!String(profile.faculty ?? "").trim()) missingRequiredProfileFields += 1;
-    if (!String(profile.start_academic_year ?? "").trim()) missingRequiredProfileFields += 1;
-    if (!String(profile.current_academic_year ?? "").trim()) missingRequiredProfileFields += 1;
-    if (!validStages.has(profile.engineering_stage)) invalidProfileEnums += 1;
-    if (profile.year_of_study != null && !validProfileYears.has(profile.year_of_study)) invalidProfileYears += 1;
-    if (!validProfileTerms.has(profile.start_term)) invalidProfileEnums += 1;
-    if (!validProfileTerms.has(profile.current_term)) invalidProfileEnums += 1;
-
-    const userId = String(profile.user_id ?? "");
-    profileUserIds.set(userId, (profileUserIds.get(userId) ?? 0) + 1);
-  }
-
-  const duplicateProfileUsers = [...profileUserIds.entries()].filter(([userId, count]) => userId && count > 1).length;
-
-  if (missingRequiredProfileFields > 0) warn(`${missingRequiredProfileFields} required student_profiles field value(s) are missing.`);
-  else pass("Live student_profiles rows have required field values.");
-
-  if (invalidProfileEnums > 0) warn(`${invalidProfileEnums} student_profiles stage/term value(s) are outside canonical values.`);
-  else pass("Live student_profiles stage and term values match canonical values.");
-
-  if (invalidProfileYears > 0) warn(`${invalidProfileYears} student_profiles year_of_study value(s) are outside allowed values.`);
-  else pass("Live student_profiles year_of_study values match allowed values when present.");
-
-  if (duplicateProfileUsers > 0) warn(`${duplicateProfileUsers} duplicate student_profiles user_id group(s) detected.`);
-  else pass("No duplicate student_profiles user_id groups detected in sampled rows.");
 };
 
 const checkMockLeakage = async () => {
@@ -779,8 +667,9 @@ const main = async () => {
   await checkCatalogueSeed();
   await checkEngineeringSourceRegistry();
   await checkStudentProfilesMigration();
+  await checkAccessRules();
   const supabaseConfig = await checkSupabaseConfig();
-  await checkLiveSupabase(supabaseConfig);
+  await checkStrangerAccess(supabaseConfig);
   await checkMockLeakage();
 
   console.log(`\nSummary: ${results.pass} PASS, ${results.warn} WARN, ${results.fail} FAIL`);
