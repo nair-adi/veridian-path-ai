@@ -453,10 +453,15 @@ function hasExplicitR(text: string, phrase: string): boolean {
   }
 }
 
+// Short keywords that also appear inside unrelated words, such as "git" in
+// "digital", "aws" in "laws", or "java" in "javascript". Match these whole.
+const WHOLE_WORD_PATTERNS = new Set(["git", "cli", "aws", "oop", "java", "rust", "excel", "react", "shell"]);
+
 function matchesPattern(text: string, pattern: string): boolean {
   if (EXPLICIT_R_PHRASES.has(pattern)) {
     return hasExplicitR(text, pattern);
   }
+  if (WHOLE_WORD_PATTERNS.has(pattern)) return new RegExp(`\\b${pattern}\\b`).test(text);
   return text.includes(pattern);
 }
 

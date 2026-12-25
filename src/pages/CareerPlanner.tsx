@@ -763,6 +763,8 @@ const pathwayDefinitions = [
 
 const buildSavedPathwaySignals = (courses: SavedCourseEvidence[]): PathwaySignal[] => {
   const allMissing = uniqueItems(courses.flatMap((course) => course.missingSkills));
+  // One course can miss a skill that another course in the journey covers.
+  const demonstratedSkills = new Set(courses.flatMap((course) => course.evidence).map(normalizeIdentityPart));
   const signals = pathwayDefinitions
     .map((definition): PathwaySignal | null => {
       const matchedCourses = courses.filter((course) => {
@@ -781,7 +783,9 @@ const buildSavedPathwaySignals = (courses: SavedCourseEvidence[]): PathwaySignal
       const missingSkills = uniqueItems([
         ...(definition.useSavedMissingSkills === false ? [] : matchedCourses.flatMap((course) => course.missingSkills)),
         ...definition.missingFallback,
-      ]).slice(0, 4);
+      ])
+        .filter((skill) => !demonstratedSkills.has(normalizeIdentityPart(skill)))
+        .slice(0, 4);
       const level: PathwaySignal["level"] = definition.level ?? (matchedCourses.length > 1 ? "Foundation evidence" : "Emerging signal");
 
       return {
