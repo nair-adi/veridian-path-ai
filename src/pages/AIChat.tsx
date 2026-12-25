@@ -10,7 +10,7 @@ const AIChat = () => {
   const [messages, setMessages] = useState([
     {
       role: "assistant",
-      content: "Hi Alex! I'm your AI Career Advisor. I can help you with career planning, skill development, resume tips, and more. What would you like to know today?"
+      content: "Hi! This page is a design demo, so I reply with a scripted message. What would you like to ask?"
     }
   ]);
   const [input, setInput] = useState("");
@@ -32,7 +32,7 @@ const AIChat = () => {
     setTimeout(() => {
       setMessages(prev => [...prev, {
         role: "assistant",
-        content: "Great question! Based on your current coursework and career goals, I'd recommend focusing on these key areas. Let me break this down for you..."
+        content: "This is a scripted reply. In a finished version, the answer would draw on the courses in your roadmap."
       }]);
     }, 1000);
   };
@@ -69,7 +69,7 @@ const AIChat = () => {
             <Sparkles className="w-8 h-8 text-primary" />
             <h2 className="text-3xl font-bold text-foreground">AI Career Advisor</h2>
           </div>
-          <p className="text-muted-foreground">Get personalized career guidance powered by AI</p>
+          <p className="text-muted-foreground">Design demo. Replies are scripted and nothing you type leaves this page.</p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
@@ -135,12 +135,12 @@ const AIChat = () => {
             <Card className="p-6 shadow-[var(--shadow-card)] bg-[var(--gradient-hero)]">
               <h3 className="font-semibold text-foreground mb-2">💡 Pro Tip</h3>
               <p className="text-sm text-muted-foreground">
-                The more specific your questions, the better guidance I can provide. Include your goals, timeline, and current skills!
+                For real output, try the Career Planner. It works from the courses you add.
               </p>
             </Card>
 
             <Card className="p-6 shadow-[var(--shadow-card)]">
-              <h3 className="font-semibold text-foreground mb-3">What I Can Help With</h3>
+              <h3 className="font-semibold text-foreground mb-3">Planned Topics</h3>
               <div className="space-y-2">
                 <Badge variant="outline" className="w-full justify-start">Career Path Planning</Badge>
                 <Badge variant="outline" className="w-full justify-start">Skill Development</Badge>

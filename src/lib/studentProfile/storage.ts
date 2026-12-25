@@ -1,4 +1,5 @@
-import { externalSupabase } from "@/integrations/supabase/externalClient";
+import { supabaseClient } from "@/integrations/supabase/client";
+import { createId, readLocalRows, writeLocalRows } from "@/lib/localStore";
 import {
   deriveEngineeringStageFromYearOfStudy,
   matchActiveProgramTemplate,
@@ -6,7 +7,18 @@ import {
 } from "./onboarding";
 import type { StudentProfileRow, StudentProfileUpsertInput } from "./types";
 
-const supabase = externalSupabase;
+const supabase = supabaseClient;
+
+const findLocalProfile = (userId: string) =>
+  readLocalRows<StudentProfileRow>("student_profiles").find((row) => row.user_id === userId) ?? null;
+
+const saveLocalProfile = (profile: StudentProfileRow) => {
+  const others = readLocalRows<StudentProfileRow>("student_profiles").filter(
+    (row) => row.user_id !== profile.user_id,
+  );
+  writeLocalRows("student_profiles", [...others, profile]);
+  return profile;
+};
 
 const profilePayload = (userId: string, input: StudentProfileUpsertInput) => {
   const templateMatch = matchActiveProgramTemplate(input);
@@ -42,6 +54,8 @@ const validationErrorMessage = (errors: Record<string, string>) =>
   `Invalid student profile input: ${Object.values(errors).join(" ")}`;
 
 export async function loadStudentProfile(userId: string) {
+  if (!supabase) return findLocalProfile(userId);
+
   const { data, error } = await supabase
     .from("student_profiles")
     .select("*")
@@ -58,6 +72,17 @@ export async function upsertStudentProfile(userId: string, input: StudentProfile
     throw new Error(validationErrorMessage(validation.errors));
   }
 
+  if (!supabase) {
+    const existing = findLocalProfile(userId);
+    const now = new Date().toISOString();
+    return saveLocalProfile({
+      ...profilePayload(userId, input),
+      id: existing?.id ?? createId(),
+      created_at: existing?.created_at ?? now,
+      updated_at: now,
+    });
+  }
+
   const { data, error } = await supabase
     .from("student_profiles")
     .upsert(profilePayload(userId, input), { onConflict: "user_id" })
@@ -70,6 +95,13 @@ export async function upsertStudentProfile(userId: string, input: StudentProfile
 }
 
 export async function markOnboardingComplete(userId: string) {
+  if (!supabase) {
+    const existing = findLocalProfile(userId);
+    if (!existing) throw new Error("No student profile to complete.");
+    const now = new Date().toISOString();
+    return saveLocalProfile({ ...existing, onboarding_completed_at: now, updated_at: now });
+  }
+
   const { data, error } = await supabase
     .from("student_profiles")
     .update({ onboarding_completed_at: new Date().toISOString() })

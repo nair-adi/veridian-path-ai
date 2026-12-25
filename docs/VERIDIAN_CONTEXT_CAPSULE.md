@@ -76,7 +76,7 @@ Veridian can learn from planning tools and operating-system-style repos, but its
 - Course Mapper exists and can generate/save course maps.
 - Catalogue foundation exists under `src/lib/catalogue`.
 - Catalogue selection fills public course facts only.
-- `student_courses` table exists in Supabase and powers confirmed/editable journey rows.
+- `student_courses` is stored in the browser or in Supabase, and powers confirmed/editable journey rows.
 - Course Mapper can explicitly add a course map to `student_courses` through an opt-in journey flow.
 - Career Planner reads `student_courses` as the real journey source.
 - Career Planner can edit and remove `student_courses` rows.
@@ -87,8 +87,9 @@ Veridian can learn from planning tools and operating-system-style repos, but its
 - Program Templates preview exists in Career Planner as read-only.
 - `student_profiles` migration and storage helper foundation exists.
 - AI contracts exist under `src/lib/ai/contracts`.
-- Doctor script exists at `scripts/veridian-doctor.mjs` and validates core health checks, source registry shape, migrations, constants, catalogue seed, and best-effort live Supabase reads.
-- Demo mode still exists and uses `getDemoUserId()` at page-level integration points.
+- Doctor script exists at `scripts/veridian-doctor.mjs` and validates core health checks, source registry shape, migrations, constants, catalogue seed, database access rules, and, when Supabase is configured, that signed-out visitors are refused.
+- Storage has two modes. With no Supabase settings, data stays in the browser (`src/lib/localStore.ts`). With them, `getActiveUserId()` signs the visitor in anonymously and row level security limits them to their own rows.
+- Supabase settings come from `.env.local`. Never hardcode a project URL or key.
 
 ## Important Current Files
 
@@ -209,7 +210,8 @@ This roadmap is changeable, but it reflects current likely direction:
 - Avoid automatic journey creation until a confirmation flow exists.
 - Add doctor checks when new critical data layers are added.
 - Prefer local typed foundations before connecting UI or Supabase writes.
-- Preserve explicit `userId` parameters in storage helpers; do not hide demo identity inside shared helpers.
+- Preserve explicit `userId` parameters in storage helpers; resolve identity at page level with `getActiveUserId()`, not inside storage helpers.
+- Never add a policy that gives `anon` access or uses `USING (true)` on a student table.
 
 ## Non-Negotiable Product Rules
 

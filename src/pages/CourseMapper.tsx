@@ -12,14 +12,14 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { MapPin } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseConfigured } from "@/integrations/supabase/client";
 import { CourseInputForm, type CourseJourneyMetadata } from "@/components/course-mapper/CourseInputForm";
 import { CourseMapResult } from "@/components/course-mapper/CourseMapResult";
 import { RecentMapsList } from "@/components/course-mapper/RecentMapsList";
 import { SupabaseStatus, type SaveStatus } from "@/components/course-mapper/SupabaseStatus";
 import { generateMockCourseMap } from "@/lib/courseMapper/mockGenerator";
-import { saveCourseInput, saveCourseMap, loadRecentMaps, COURSE_MAPPER_SUPABASE_URL } from "@/lib/courseMapper/storage";
-import { getDemoUserId } from "@/lib/courseMapper/demoSession";
+import { saveCourseInput, saveCourseMap, loadRecentMaps } from "@/lib/courseMapper/storage";
+import { getActiveUserId } from "@/lib/courseMapper/session";
 import { upsertStudentCourse } from "@/lib/studentCourses";
 import type { CourseInput, CourseMap, MappedRole } from "@/lib/courseMapper/types";
 import { toast } from "@/hooks/use-toast";
@@ -128,8 +128,7 @@ const dedupeRecentMaps = (rows: RecentRow[]) => {
 };
 
 const CourseMapper = () => {
-  const [authedUserId, setAuthedUserId] = useState<string | null>(null);
-  const [effectiveUserId, setEffectiveUserId] = useState<string>(() => getDemoUserId());
+  const [userId, setUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<CourseMap | null>(null);
   const [resultId, setResultId] = useState<string | null>(null);
@@ -141,23 +140,18 @@ const CourseMapper = () => {
   const [connected, setConnected] = useState<boolean>(true);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [lastError, setLastError] = useState<string | null>(null);
-  const supabaseUrl = COURSE_MAPPER_SUPABASE_URL;
 
   useEffect(() => {
-    // eslint-disable-next-line no-console
-    console.log("[CourseMapper] mounted. Supabase URL:", supabaseUrl);
-    const demoUserId = getDemoUserId();
-    setEffectiveUserId(demoUserId);
-    refresh(demoUserId);
-
-    supabase.auth.getSession().then(({ data }) => {
-      const uid = data.session?.user?.id ?? null;
-      setAuthedUserId(uid);
-      if (uid) {
-        setEffectiveUserId(uid);
-        refresh(uid);
-      }
-    });
+    getActiveUserId()
+      .then((id) => {
+        setUserId(id);
+        return refresh(id);
+      })
+      .catch((e) => {
+        console.error("[CourseMapper] could not start a session:", e);
+        setConnected(false);
+        setRecent(dedupeRecentMaps(loadDemoRecent() as RecentRow[]));
+      });
   }, []);
 
   const refresh = async (uid: string) => {
@@ -168,7 +162,6 @@ const CourseMapper = () => {
       saveDemoRecent(uniqueRows as DemoRow[]);
       setConnected(true);
     } catch (e: any) {
-      // eslint-disable-next-line no-console
       console.error("[CourseMapper] loadRecentMaps failed:", e);
       setConnected(false);
       setRecent(dedupeRecentMaps(loadDemoRecent() as RecentRow[]));
@@ -189,7 +182,7 @@ const CourseMapper = () => {
     }
 
     try {
-      await upsertStudentCourse(effectiveUserId, {
+      await upsertStudentCourse(await getActiveUserId(), {
         university: input.university,
         program: input.program,
         catalogue_course_code: journey.catalogue_course_code ?? null,
@@ -210,7 +203,6 @@ const CourseMapper = () => {
       return true;
     } catch (e: any) {
       const msg = e?.message ?? "Unknown student journey save error";
-      // eslint-disable-next-line no-console
       console.error("[CourseMapper] student_courses upsert failed:", e);
       toast({
         title: "Course map saved, but journey update failed.",
@@ -257,8 +249,10 @@ const CourseMapper = () => {
       setSelectedInput(input);
 
       try {
-        const inputRow = await saveCourseInput(effectiveUserId, input);
-        const mapRow = await saveCourseMap(effectiveUserId, inputRow.id, map);
+        const activeUserId = await getActiveUserId();
+        setUserId(activeUserId);
+        const inputRow = await saveCourseInput(activeUserId, input);
+        const mapRow = await saveCourseMap(activeUserId, inputRow.id, map);
         const savedIds = { courseInputId: inputRow.id, courseMapId: mapRow.id };
         // Only treat as success if both inserts returned rows
         setResultId(mapRow.id);
@@ -267,18 +261,17 @@ const CourseMapper = () => {
         setSaveStatus("ok");
         setLastError(null);
         setSelectedInputSignature(courseInputSignature(input));
-        await refresh(effectiveUserId);
+        await refresh(activeUserId);
         if (journey) {
           await attachJourneyToSavedMap(input, journey, savedIds);
         }
         toast({
-          title: "Saved to Supabase",
-          description: `course_inputs ${inputRow.id.slice(0, 8)}… / course_maps ${mapRow.id.slice(0, 8)}…`,
+          title: "Course map saved",
+          description: isSupabaseConfigured ? "Saved to your account." : "Saved in this browser only.",
         });
       } catch (e: any) {
-        const msg = e?.message ?? "Unknown Supabase error";
-        // eslint-disable-next-line no-console
-        console.error("[CourseMapper] Supabase save failed:", e);
+        const msg = e?.message ?? "Unknown storage error";
+        console.error("[CourseMapper] save failed:", e);
         setSaveStatus("error");
         setLastError(msg);
         setResultId(null);
@@ -299,7 +292,7 @@ const CourseMapper = () => {
         setRecent(next);
         setSelectedInputSignature(courseInputSignature(input));
         toast({
-          title: "Generated locally, but Supabase save failed.",
+          title: "Map generated, but it could not be saved.",
           description: msg,
           variant: "destructive",
         });
@@ -376,7 +369,7 @@ const CourseMapper = () => {
             <h2 className="text-3xl font-bold text-foreground mb-1">Course Mapper</h2>
             <p className="text-muted-foreground">Map a single course to real-world career roles, projects, and resume bullets.</p>
           </div>
-          <SupabaseStatus connected={connected} saveStatus={saveStatus} authed={!!authedUserId} lastError={lastError} supabaseUrl={supabaseUrl} />
+          <SupabaseStatus configured={isSupabaseConfigured} connected={connected} saveStatus={saveStatus} lastError={lastError} />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -391,7 +384,7 @@ const CourseMapper = () => {
 
         {result && (
           <section className="mt-8">
-            <CourseMapResult map={result} userId={effectiveUserId} courseMapId={resultId} />
+            <CourseMapResult map={result} userId={userId ?? ""} courseMapId={resultId} />
           </section>
         )}
       </main>

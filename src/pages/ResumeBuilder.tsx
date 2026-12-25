@@ -81,7 +81,7 @@ const ResumeBuilder = () => {
       <main className="container mx-auto px-4 py-8">
         <div className="mb-8">
           <h2 className="text-3xl font-bold text-foreground mb-2">Smart Resume Builder</h2>
-          <p className="text-muted-foreground">Transform your coursework into ATS-optimized resume bullet points</p>
+          <p className="text-muted-foreground">Design demo. The examples are made up and new points come from a fixed template, so check every claim before using one.</p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -162,7 +162,7 @@ const ResumeBuilder = () => {
                   <div className="pt-4 border-t border-border">
                     <div className="flex items-center gap-2 mb-2">
                       <Sparkles className="w-4 h-4 text-primary" />
-                      <Label className="text-xs font-semibold text-primary">ATS-Optimized Version</Label>
+                      <Label className="text-xs font-semibold text-primary">Example Rewrite</Label>
                     </div>
                     <p className="text-foreground">{item.optimized}</p>
                   </div>

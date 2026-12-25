@@ -1,3 +1,13 @@
+-- Defined first because the triggers below need it on a fresh database.
+CREATE OR REPLACE FUNCTION public.update_updated_at_column()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  NEW.updated_at = now();
+  RETURN NEW;
+END;
+$$;
 
 -- course_inputs
 CREATE TABLE public.course_inputs (
